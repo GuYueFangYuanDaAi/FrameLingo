@@ -1,0 +1,4 @@
+// 帧语 FrameLingo · Android 壳工程（Java + WebView + 本机回环 HTTP 服务）
+plugins {
+    id 'com.android.application' version '9.5.3' apply false
+}

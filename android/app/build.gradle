@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.framelingo.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.framelingo.app'
+        minSdk 26
+        targetSdk 36
+        versionCode 7
+        versionName '1.6.0'
+        resConfigs 'zh', 'en'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig false
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/**']
+        }
+    }
+}
+
+// 把桌面版公共 Web 资源同步进 APK assets（每次构建自动执行）
+def webAssetsDir = layout.projectDirectory.dir('src/main/assets/web')
+tasks.register('syncWebAssets', Sync) {
+    from rootProject.file('../public')
+    into webAssetsDir
+    doFirst {
+        logger.lifecycle("FrameLingo: 同步 Web 资源 -> ${webAssetsDir.asFile}")
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('preBuild') {
+    dependsOn 'syncWebAssets'
+}
+
+dependencies {
+}

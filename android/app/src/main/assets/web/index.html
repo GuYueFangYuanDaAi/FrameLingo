@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="帧语 FrameLingo：本地视频播放器 + AI 台词精读 + 可批注的图影笔记。停在不懂的那一帧，一键交给 AI 讲解，再收进自己的笔记。">
+  <meta name="theme-color" content="#0e1116">
+  <meta name="format-detection" content="telephone=no">
+  <title>帧语 FrameLingo · 一帧一句，看懂台词</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <!-- ================= 顶栏 ================= -->
+  <header class="topbar" id="topbar">
+    <button id="btn-ws-back" class="tb-btn ws-back" type="button" title="返回视频库" aria-label="返回视频库">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <button class="brand" id="brand-home" type="button" title="帧语 FrameLingo">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40"><path d="M10.5 15v-4.5H15M29.5 15v-4.5H25M10.5 25v4.5H15M29.5 25v4.5H25" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 12.8l1.9 4.5 4.5 1.9-4.5 1.9-1.9 4.5-1.9-4.5-4.5-1.9 4.5-1.9 1.9-4.5z" fill="currentColor"/></svg>
+      </span>
+      <span class="brand-text"><b>帧语</b><small>FrameLingo</small></span>
+    </button>
+
+    <div class="topbar-video" id="topbar-video" hidden>
+      <span class="tv-dot" aria-hidden="true"></span>
+      <span class="tv-name" id="top-video-name"></span>
+      <span class="tv-badge">本地播放</span>
+    </div>
+
+    <nav class="topbar-actions" aria-label="主导航">
+      <button id="btn-more" class="tb-btn more-btn" type="button" title="更多" aria-label="更多" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <div class="more-menu" id="more-menu">
+        <div class="more-tools" id="more-tools">
+          <span class="more-tools-title">播放微调</span>
+          <span class="more-tools-hint">双击画面左右两侧，可快退 / 快进 5 秒</span>
+          <div class="more-tools-row">
+            <span class="more-tools-label">逐帧</span>
+            <div class="more-tools-items" id="more-tools-items"></div>
+            <span class="more-tools-label more-rate-label">倍速</span>
+            <span class="more-rate-host" id="more-rate-host"></span>
+          </div>
+        </div>
+        <button id="btn-help" class="tb-btn" type="button" title="使用指南与快捷键 (?)" aria-label="使用指南">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a2.9 2.9 0 115 2c-.9.7-2.2 1.2-2.2 2.7M12 17.3h.01"/></svg>
+        <span>指南</span>
+      </button>
+      <button id="btn-settings-top" class="tb-btn" type="button" title="模型与 AI 设置" aria-label="模型设置">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M19.3 14.8a1.6 1.6 0 00.3 1.8l.1.1a1.9 1.9 0 11-2.7 2.7l-.1-.1a1.6 1.6 0 00-1.8-.3 1.6 1.6 0 00-1 1.5v.2a1.9 1.9 0 11-3.8 0v-.1a1.6 1.6 0 00-1-1.5 1.6 1.6 0 00-1.8.3l-.1.1a1.9 1.9 0 11-2.7-2.7l.1-.1a1.6 1.6 0 00.3-1.8 1.6 1.6 0 00-1.5-1h-.2a1.9 1.9 0 110-3.8h.1a1.6 1.6 0 001.5-1 1.6 1.6 0 00-.3-1.8l-.1-.1a1.9 1.9 0 112.7-2.7l.1.1a1.6 1.6 0 001.8.3 1.6 1.6 0 001-1.5v-.2a1.9 1.9 0 113.8 0v.1a1.6 1.6 0 001 1.5 1.6 1.6 0 001.8-.3l.1-.1a1.9 1.9 0 112.7 2.7l-.1.1a1.6 1.6 0 00-.3 1.8 1.6 1.6 0 001.5 1h.2a1.9 1.9 0 110 3.8h-.1a1.6 1.6 0 00-1.5 1z"/></svg>
+        <span>模型设置</span>
+        <i id="ai-status-dot" class="status-dot" title="尚未配置模型"></i>
+      </button>
+      <button id="btn-open-video-top" class="btn btn-primary sm" type="button">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7A1.5 1.5 0 015 5.5h4.2l2 2.2H19a1.5 1.5 0 011.5 1.5V18a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 18V7z"/><path d="M12 11.5v5M9.5 14h5"/></svg>
+        <span id="btn-open-video-top-label">打开视频</span>
+      </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- ================= 首页 ================= -->
+  <main id="landing" class="landing">
+    <div class="landing-inner">
+
+      <!-- Android 原生壳：视频文件夹 / 笔记文件夹 / 自动扫描的视频库 -->
+      <section class="library" id="native-library" hidden aria-label="视频库">
+        <div class="lib-head">
+          <div>
+            <h2>视频库</h2>
+          </div>
+          <div class="lib-head-actions">
+            <button id="btn-rescan-folder" class="btn btn-ghost sm" type="button">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 6.3"/><path d="M20 4.5V11h-6.3"/></svg>
+              <span>重新扫描</span>
+            </button>
+          </div>
+        </div>
+        <div class="lib-folders">
+          <div class="folder-card" id="lib-video-card">
+            <span class="folder-ic" aria-hidden="true">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M3.5 7A1.5 1.5 0 015 5.5h4.2l2 2.2H19a1.5 1.5 0 011.5 1.5V18a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 18V7z"/><path d="M10.5 10.8v4.8l4.2-2.4-4.2-2.4z" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <div class="folder-info">
+              <span class="folder-label">视频文件夹</span>
+              <b id="lib-video-name">尚未选择</b>
+            </div>
+            <button id="btn-choose-video-folder" class="btn btn-primary sm" type="button"><span>选择文件夹</span></button>
+          </div>
+          <div class="folder-card" id="lib-notes-card">
+            <span class="folder-ic is-notes" aria-hidden="true">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 016.5 3H18a1.5 1.5 0 011.5 1.5V21l-7.2-4.2L5 21V4.5z"/><path d="M9 8h6M9 11.5h4"/></svg>
+            </span>
+            <div class="folder-info">
+              <span class="folder-label">笔记文件夹</span>
+              <b id="lib-notes-name">尚未指定</b>
+            </div>
+            <button id="btn-choose-notes-folder" class="btn btn-ghost sm" type="button"><span>选择文件夹</span></button>
+          </div>
+        </div>
+        <div class="lib-list-head">
+          <h3>文件夹里的视频</h3>
+          <span id="lib-count" class="lib-count">0 个视频</span>
+          <span id="lib-status" class="lib-status" role="status" aria-live="polite"></span>
+        </div>
+        <div id="library-list" class="library-list"></div>
+      </section>
+
+      <section class="hero">
+        <div class="hero-copy">
+          <h1>把不懂的那一帧，<br><em>留下来。</em></h1>
+          <div class="hero-cta">
+            <button id="btn-open-video" class="btn btn-primary lg" type="button">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></svg>
+              <span>打开本地视频</span>
+            </button>
+            <button id="btn-demo" class="btn btn-ghost lg" type="button">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12 8 5.2z" fill="currentColor" stroke="none"/></svg>
+              <span>播放示例片段</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 产品界面示意：纯 CSS 绘制，无外部图片 -->
+        <div class="hero-preview" aria-hidden="true">
+          <div class="preview-window">
+            <div class="preview-screen">
+              <span class="pv-sun"></span>
+              <span class="pv-hill a"></span>
+              <span class="pv-hill b"></span>
+              <span class="pv-chip">00:03</span>
+              <div class="preview-sub">
+                <b>「好き」って、言ってもいいですか。</b>
+                <span>我可以……说喜欢你吗？</span>
+              </div>
+            </div>
+            <div class="preview-bar">
+              <span class="pv-play"><svg viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12 8 5.2z" fill="currentColor"/></svg></span>
+              <span class="pv-track"><i></i></span>
+              <span class="pv-time">00:03 / 00:12</span>
+            </div>
+          </div>
+          <div class="preview-card">
+            <div class="pc-head"><i></i>AI 精读 · 当前帧</div>
+            <div class="pc-row"><b>言ってもいい</b><span>～てもいい：表示许可，「可以……」</span></div>
+            <div class="pc-row"><b>って</b><span>口语中代替「と」，引出说话内容</span></div>
+            <div class="pc-tags"><span># 日语</span><span># 台词</span><span># 生词</span></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="landing-bottom" id="landing-bottom">
+        <button class="dropzone" id="dropzone" type="button">
+          <span class="dz-icon">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></svg>
+          </span>
+          <span class="dz-text"><b>把视频或字幕拖到这里</b></span>
+          <span class="dz-cta">选择文件</span>
+        </button>
+        <section class="recent" id="landing-recent" hidden aria-label="最近观看">
+          <div class="recent-head">
+            <h3>最近观看</h3>
+            <button id="btn-clear-recent" type="button" class="link-btn">清空记录</button>
+          </div>
+          <div id="recent-list" class="recent-list"></div>
+        </section>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ================= 播放工作区 ================= -->
+  <main id="workspace" class="workspace sheet-0" data-sheet="0" hidden>
+    <aside class="rail" id="rail" aria-label="全局导航">
+      <span class="rail-brand" aria-hidden="true">
+        <svg viewBox="0 0 40 40"><path d="M10.5 15v-4.5H15M29.5 15v-4.5H25M10.5 25v4.5H15M29.5 25v4.5H25" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 12.8l1.9 4.5 4.5 1.9-4.5 1.9-1.9 4.5-1.9-4.5-4.5-1.9 4.5-1.9 1.9-4.5z" fill="currentColor"/></svg>
+      </span>
+      <button class="rail-btn is-active" id="rail-library" type="button" title="视频库">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7A1.5 1.5 0 015 5.5h4.2l2 2.2H19a1.5 1.5 0 011.5 1.5V18a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 18V7z"/></svg><span>视频库</span>
+      </button>
+      <button class="rail-btn" id="rail-help" type="button" title="使用指南与快捷键 (?)">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v15.5H6.5A2.5 2.5 0 004 21V5.5z"/><path d="M4 18.5A2.5 2.5 0 016.5 16H20"/><path d="M8.5 7.5h7M8.5 11h4.5"/></svg><span>指南</span>
+      </button>
+      <button class="rail-btn rail-bottom" id="rail-settings" type="button" title="模型与 AI 设置">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.9 2.9l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.9-2.9l.1-.1a1.7 1.7 0 00.3-1.8l-.1-.1a1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.9-2.9l.1.1a1.7 1.7 0 001.8.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.9 2.9l-.1.1a1.7 1.7 0 00-.3 1.8v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><span>设置</span>
+      </button>
+    </aside>
+
+    <section class="theater" aria-label="本地视频播放器">
+      <div class="video-shell is-paused" id="video-shell">
+        <div class="stage" id="video-stage">
+          <video id="video" playsinline webkit-playsinline preload="metadata"></video>
+          <div class="video-shade" aria-hidden="true"></div>
+          <div id="subtitle-overlay" class="subtitle-overlay" aria-live="off"></div>
+          <canvas id="pgs-overlay" class="pgs-overlay" aria-hidden="true" hidden></canvas>
+
+          <div class="video-topline" id="video-topline">
+            <div class="vt-left">
+              <span class="vt-file" id="vt-file"></span>
+              <span class="vt-pos" id="vt-pos"></span>
+            </div>
+            <div class="vt-right"><span class="vt-sub-state" id="vt-sub-state">无字幕</span></div>
+          </div>
+
+          <div class="stage-loading" id="stage-loading" aria-hidden="true"><span class="spinner"></span></div>
+          <button class="stage-play" id="stage-play" type="button" aria-label="播放">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12 8 5.2z" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <button class="mini-expand" id="btn-mini-expand" type="button" aria-label="放大画面">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><span>放大画面</span>
+          </button>
+          <div class="seek-bubble" id="seek-bubble" aria-hidden="true"><b id="seek-bubble-time">00:00</b><span id="seek-bubble-cue"></span></div>
+        </div>
+
+        <div class="controls" id="controls">
+          <div class="timeline" id="timeline" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+            <div class="tl-track">
+              <div class="tl-buffer" id="tl-buffer"></div>
+              <div class="tl-played" id="tl-played"></div>
+              <div class="tl-markers" id="tl-markers"></div>
+            </div>
+            <div class="tl-thumb" id="tl-thumb"></div>
+            <div class="tl-tooltip" id="tl-tooltip" role="tooltip">
+              <b id="tl-tip-time">00:00</b>
+              <span id="tl-tip-text" hidden></span>
+            </div>
+          </div>
+          <div class="controls-row">
+            <div class="ctrl-group ctrl-left">
+              <button id="btn-play" class="ctrl-btn ctrl-play" type="button" title="播放 / 暂停 (空格)" aria-label="播放">
+                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12 8 5.2z" fill="currentColor" stroke="none"/></svg>
+              </button>
+              <button id="btn-jump-back" class="ctrl-btn jump-btn" type="button" title="后退 5 秒 (←)" aria-label="后退 5 秒">−5s</button>
+              <button id="btn-step-back" class="ctrl-btn step-btn" type="button" title="上一帧 (,)" aria-label="上一帧">
+                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14"/><path d="M19 6.5v11L9.5 12 19 6.5z" fill="currentColor" stroke="none"/></svg>
+              </button>
+              <button id="btn-step-fwd" class="ctrl-btn step-btn" type="button" title="下一帧 (.)" aria-label="下一帧">
+                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14"/><path d="M5 6.5v11L14.5 12 5 6.5z" fill="currentColor" stroke="none"/></svg>
+              </button>
+              <button id="btn-jump-fwd" class="ctrl-btn jump-btn" type="button" title="前进 5 秒 (→)" aria-label="前进 5 秒">+5s</button>
+              <div class="time-display" aria-live="off"><span id="time-cur">00:00</span><i>/</i><span id="time-dur">00:00</span></div>
+            </div>
+            <div class="ctrl-group ctrl-center">
+              <button id="btn-mute" class="ctrl-btn" type="button" title="静音 (M)" aria-label="静音">
+                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 010 6"/><path d="M18.2 6.5a7.8 7.8 0 010 11"/></svg>
+              </button>
+              <input id="volume" class="volume-range" type="range" min="0" max="1" step="0.02" value="1" aria-label="音量">
+            </div>
+            <div class="ctrl-group ctrl-right">
+              <label class="rate-pick" title="播放速度">
+                <span class="sr-only">播放速度</span>
+                <select id="speed-select" aria-label="播放速度">
+                  <option value="0.5">0.5×</option>
+                  <option value="0.75">0.75×</option>
+                  <option value="1" selected>1.0×</option>
+                  <option value="1.25">1.25×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="1.75">1.75×</option>
+                  <option value="2">2.0×</option>
+                </select>
+              </label>
+              <button id="btn-toggle-subs" class="ctrl-text-btn is-on" type="button" title="显示 / 隐藏画面字幕 (T)" aria-pressed="true">
+                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.4 2.4 0 100 3.6M17 10.2a2.4 2.4 0 100 3.6"/></svg>
+                <span>字幕</span>
+              </button>
+              <button id="btn-analyze" class="btn btn-primary btn-analyze" type="button" title="把当前画面交给 AI 解析 (A)">
+                <span class="orb" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M19 15.2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/></svg><span class="orb-thumb"></span></span>
+                <span id="btn-analyze-label">AI 解析本帧</span>
+                <kbd>A</kbd>
+              </button>
+              <i class="ctrl-slot" id="ctrl-slot" hidden></i>
+              <button id="btn-fullscreen" class="ctrl-btn" type="button" title="全屏 (F)" aria-label="全屏">
+                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="study" id="study-panel" aria-label="学习面板">
+      <div class="sheet-handle" id="sheet-handle" role="slider" tabindex="0" aria-label="调整学习面板高度" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="2" aria-valuenow="0" aria-valuetext="视频优先"><span></span></div>
+      <div class="sheet-peek" id="sheet-peek" role="button" tabindex="0" aria-label="展开学习面板">
+        <span class="peek-kicker" id="sheet-peek-kicker">当前句</span>
+        <span class="peek-text" id="sheet-peek-text">点按展开面板</span>
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+      </div>
+      <div class="study-tabs" role="tablist" aria-label="学习面板标签">
+        <button class="study-tab active" id="tab-btn-ai" type="button" role="tab" aria-selected="true" aria-controls="tab-ai" data-tab="ai">
+          <svg class="ic tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M19 15.2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/></svg>
+          <span>AI 解析</span>
+          <i class="tab-dot" id="tab-ai-dot" hidden></i>
+        </button>
+        <button class="study-tab" id="tab-btn-subs" type="button" role="tab" aria-selected="false" aria-controls="tab-subs" data-tab="subs">
+          <svg class="ic tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.4 2.4 0 100 3.6M17 10.2a2.4 2.4 0 100 3.6"/></svg>
+          <span>台词</span>
+          <span class="tab-count" id="tab-subs-count">0</span>
+        </button>
+        <button class="study-tab" id="tab-btn-notes" type="button" role="tab" aria-selected="false" aria-controls="tab-notes" data-tab="notes">
+          <svg class="ic tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 016.5 3H18a1.5 1.5 0 011.5 1.5V21l-7.2-4.2L5 21V4.5z"/><path d="M9 8h6M9 11.5h4"/></svg>
+          <span>笔记</span>
+          <span class="tab-count" id="tab-notes-count">0</span>
+        </button>
+      </div>
+      <div class="study-body">
+        <section id="tab-ai" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-ai">
+          <div id="ai-panel" class="ai-panel"></div>
+        </section>
+
+        <section id="tab-subs" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-subs">
+          <div class="subs-source-row subs-source-top" id="subs-source-row" hidden>
+            <span class="subs-source-label">字幕来源</span>
+            <select id="subs-source-select" aria-label="选择字幕来源"></select>
+            <span class="subs-source-state" id="subs-source-state"></span>
+          </div>
+          <div class="empty-state" id="subs-empty">
+            <div class="empty-icon">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.4 2.4 0 100 3.6M17 10.2a2.4 2.4 0 100 3.6"/></svg>
+            </div>
+            <div class="empty-actions">
+              <button id="btn-pick-subs-empty" class="btn btn-ghost sm" type="button">
+                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></svg>
+                <span>选择字幕文件</span>
+              </button>
+            </div>
+            <div id="subs-embedded" class="subs-embedded" hidden></div>
+          </div>
+          <div class="subs-content hidden" id="subs-content">
+            <div class="subs-tools">
+              <div class="tools-row">
+                <div class="search-box">
+                  <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+                  <input id="subs-search" type="search" placeholder="搜索台词…" autocomplete="off" aria-label="搜索台词">
+                </div>
+                <button id="btn-subs-enabled" class="chip-toggle is-on" type="button" aria-pressed="true" title="在画面上显示字幕 (T)"><i class="switch"></i><span>画面字幕</span></button>
+              </div>
+              <div class="subs-meta-row">
+                <span class="subs-file" title="当前字幕文件"><b id="subs-filename"></b> · <span id="subs-count">0</span> 条</span>
+                <div class="subs-sync" title="字幕偏快就点 −，偏慢就点 +">
+                  <button id="subs-offset-minus" type="button" aria-label="字幕提前 0.5 秒">−0.5s</button>
+                  <button id="subs-offset" type="button" class="sync-val" title="点击归零" aria-label="字幕偏移归零">0.0s</button>
+                  <button id="subs-offset-plus" type="button" aria-label="字幕延后 0.5 秒">+0.5s</button>
+                </div>
+                <button id="btn-change-subs" class="link-btn" type="button">更换</button>
+              </div>
+            </div>
+            <div id="subs-list" class="subs-list"></div>
+          </div>
+          <div id="subs-bitmap" class="subs-bitmap hidden" aria-live="polite">
+            <div class="empty-icon">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7.5 14.5h5M15 14.5h1.5M7.5 11.2h2M12 11.2h4.5"/></svg>
+            </div>
+            <h3 id="bitmap-title">图形字幕（PGS）</h3>
+            <p class="bitmap-meta" id="bitmap-meta"></p>
+          </div>
+        </section>
+
+        <section id="tab-notes" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-notes">
+          <div class="panel-tools notes-tools">
+            <div class="search-box">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+              <input id="notes-search" type="search" placeholder="搜索标题、台词、标签或批注…" autocomplete="off" aria-label="搜索笔记">
+            </div>
+            <button id="notes-filter-current" class="filter-pill" type="button" aria-pressed="false" title="只看当前视频的笔记">仅本片</button>
+            <button id="btn-notes-export" class="tool-icon-btn" type="button" title="导出全部笔记备份 (JSON)" aria-label="导出全部笔记备份">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7.5 11.5L12 16l4.5-4.5"/><path d="M4 16v2.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V16"/></svg>
+            </button>
+            <button id="btn-notes-import" class="tool-icon-btn" type="button" title="导入笔记备份 (JSON)" aria-label="导入笔记备份">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></svg>
+            </button>
+            <input id="input-notes-import" type="file" accept=".json,application/json" hidden>
+          </div>
+          <div id="notes-folder-bar" class="notes-folder-bar" hidden></div>
+          <div id="notes-list" class="notes-list"></div>
+        </section>
+      </div>
+    </aside>
+
+    <nav class="dock" id="dock" aria-label="主导航">
+      <button class="dock-item" id="dock-subs" type="button" data-dock="subs" aria-label="台词">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.4 2.4 0 100 3.6M17 10.2a2.4 2.4 0 100 3.6"/></svg><span>台词</span>
+      </button>
+      <button class="dock-item" id="dock-notes" type="button" data-dock="notes" aria-label="笔记">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 016.5 3H18a1.5 1.5 0 011.5 1.5V21l-7.2-4.2L5 21V4.5z"/><path d="M9 8h6M9 11.5h4"/></svg><span>笔记</span><em class="dock-badge" id="dock-notes-count" hidden>0</em>
+      </button>
+      <i class="dock-slot" id="dock-analyze-slot" hidden></i>
+      <button class="dock-item" id="dock-library" type="button" aria-label="视频库">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7A1.5 1.5 0 015 5.5h4.2l2 2.2H19a1.5 1.5 0 011.5 1.5V18a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 18V7z"/></svg><span>视频库</span>
+      </button>
+      <button class="dock-item" id="dock-settings" type="button" aria-label="设置">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.9 2.9l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.9-2.9l.1-.1a1.7 1.7 0 00.3-1.8l-.1-.1a1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.9-2.9l.1.1a1.7 1.7 0 001.8.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.9 2.9l-.1.1a1.7 1.7 0 00-.3 1.8v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><span>设置</span>
+      </button>
+    </nav>
+  </main>
+
+  <!-- ================= 拖拽遮罩 ================= -->
+  <div class="drop-overlay" aria-hidden="true">
+    <div class="drop-box">
+      <div class="drop-ic">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></svg>
+      </div>
+      <b>松开鼠标，打开文件</b>
+    </div>
+  </div>
+
+  <!-- ================= 词表模式：黑纸白字的长单词清单 + 相关笔记 ================= -->
+  <section id="lexicon-screen" class="lexicon-screen" hidden aria-label="词表">
+    <div id="lx-scroll" class="lx-scroll" tabindex="-1" aria-label="单词清单">
+      <div id="lx-spacer" class="lx-spacer"></div>
+    </div>
+    <div id="lx-empty" class="lx-empty hidden">
+      <b id="lx-empty-title">词表是空的</b>
+      <span>在「设置 › 自定义词库」里启用内置词表或导入自己的词库后，这里会列出所有词条。</span>
+    </div>
+    <div id="lx-filter" class="lx-filter hidden" role="tablist" aria-label="选择单词表"></div>
+    <div id="lx-top" class="lx-top">
+      <button id="lx-search-btn" class="lx-icon-btn" type="button" aria-label="搜索词表" title="搜索词表">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      </button>
+    </div>
+    <div id="lx-search-bar" class="lx-search-bar hidden" role="search">
+      <div class="lx-search-pill">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <input id="lx-search-input" type="search" placeholder="搜索词表里的单词或读音" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="搜索词表">
+        <button id="lx-search-close" class="lx-search-close" type="button" aria-label="关闭搜索" title="关闭搜索">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div id="lx-search-msg" class="lx-search-msg hidden" role="status" aria-live="polite"></div>
+    </div>
+    <section id="lx-notes" class="lx-notes hidden" aria-label="相关笔记">
+      <header class="lx-notes-head">
+        <button id="lx-notes-back" class="lx-icon-btn" type="button" aria-label="返回词表" title="返回词表">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12h-15M10.5 6l-6 6 6 6"/></svg>
+        </button>
+        <div class="lx-notes-title">
+          <h2 id="lx-notes-word"></h2>
+          <span id="lx-notes-sub"></span>
+        </div>
+      </header>
+      <div id="lx-notes-list" class="lx-notes-list"></div>
+    </section>
+  </section>
+
+  <!-- ================= 底部任务栏：视频模式 / 词表模式（纯图标） ================= -->
+  <nav id="task-bar" class="task-bar" role="tablist" aria-label="视频模式与词表模式">
+    <div class="task-switch">
+      <button class="task-btn is-active" type="button" role="tab" data-app-mode="video" aria-selected="true" aria-label="视频模式" title="视频模式">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="4.5"/><path d="M10.3 9.3l4.9 2.7-4.9 2.7z" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="task-btn" type="button" role="tab" data-app-mode="lexicon" aria-selected="false" aria-label="词表模式" title="词表模式">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7.5h11M9 12h11M9 16.5h7.5"/><circle cx="4.8" cy="7.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="4.8" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="4.8" cy="16.5" r="1.15" fill="currentColor" stroke="none"/></svg>
+      </button>
+    </div>
+  </nav>
+</div>
+
+<!-- ================= 设置弹窗 ================= -->
+<div id="modal-settings" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="sheet settings-sheet">
+    <header class="sheet-head">
+      <div>
+        <h2 id="settings-title">模型与解析设置</h2>
+      </div>
+      <button class="icon-close" type="button" data-close="settings" aria-label="关闭设置"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      <section id="profile-strip" class="profile-strip" aria-label="模型档案">
+        <div class="profile-strip-top">
+          <div id="profile-pills" class="profile-pills" role="tablist" aria-label="切换模型档案"></div>
+          <button id="btn-profile-add" class="profile-add-btn" type="button" data-profile-action="new" title="新建模型档案" aria-label="新建模型档案"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>新建</span></button>
+        </div>
+        <div class="profile-strip-actions">
+          <span id="profile-active-meta" class="profile-active-meta"></span>
+          <div class="profile-action-btns">
+            <button class="profile-action-btn" type="button" data-profile-action="rename">重命名</button>
+            <button class="profile-action-btn" type="button" data-profile-action="duplicate">复制</button>
+            <button class="profile-action-btn danger" type="button" data-profile-action="delete">删除</button>
+          </div>
+        </div>
+        <form id="profile-rename-form" class="profile-rename hidden" autocomplete="off">
+          <input id="profile-rename-input" type="text" maxlength="24" placeholder="档案名称（最多 24 字）" aria-label="档案名称">
+          <button id="profile-rename-ok" class="btn btn-primary sm" type="submit">确定</button>
+          <button id="profile-rename-cancel" class="btn btn-ghost sm" type="button">取消</button>
+        </form>
+      </section>
+      <div class="form-row two">
+        <label class="form-field">
+          <span>模型厂商</span>
+          <select id="set-provider" autocomplete="off"></select>
+        </label>
+        <label class="form-field">
+          <span>接口协议</span>
+          <select id="set-protocol" autocomplete="off">
+            <option value="openai">OpenAI 兼容 · /chat/completions</option>
+            <option value="deepseek">DeepSeek 官方 · /chat/completions</option>
+            <option value="anthropic">Anthropic · /v1/messages</option>
+            <option value="gemini">Google Gemini · generateContent</option>
+          </select>
+        </label>
+      </div>
+      <label class="form-field">
+        <span>API Base URL</span>
+        <input id="set-baseurl" type="url" spellcheck="false" autocomplete="off" placeholder="https://api.openai.com/v1">
+      </label>
+      <div class="form-row two">
+        <label class="form-field">
+          <span>API Key</span>
+          <div class="input-with-btn">
+            <input id="set-apikey" type="password" spellcheck="false" autocomplete="new-password" placeholder="sk-…">
+            <button id="btn-toggle-key" type="button" aria-label="显示或隐藏密钥" title="显示 / 隐藏"><svg class="ic" viewBox="0 0 24 24"><path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.8"/></svg></button>
+          </div>
+        </label>
+        <label class="form-field">
+          <span>模型名称</span>
+          <input id="set-model" type="text" list="model-suggestions" spellcheck="false" autocomplete="off" placeholder="gpt-4o-mini">
+          <datalist id="model-suggestions"></datalist>
+        </label>
+      </div>
+      <div class="form-row two">
+        <label class="form-field">
+          <span>讲解语言</span>
+          <select id="set-lang" autocomplete="off"></select>
+        </label>
+        <label class="form-field">
+          <span>学习模式</span>
+          <select id="set-mode" autocomplete="off">
+            <option value="general">通用</option>
+            <option value="n2">日语 N2</option>
+            <option value="cet">英语四六级</option>
+          </select>
+        </label>
+      </div>
+      <div class="lexicon-entry">
+        <div class="lexicon-entry-text">
+          <span>自定义词库</span>
+          <span id="settings-lexicon-meta" class="lexicon-entry-meta">内置词表始终启用，自定义词库命中优先</span>
+        </div>
+        <button id="btn-open-lexicon" class="btn btn-ghost sm" type="button" data-action="open-lexicon">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v15.5H6.5A2.5 2.5 0 004 21V5.5z"/><path d="M4 18.5A2.5 2.5 0 016.5 16H20"/><path d="M8.5 7.5h7M8.5 11h4.5"/></svg>
+          <span>管理词库…</span>
+        </button>
+      </div>
+      <div class="audio-prefs" id="audio-prefs">
+        <div class="audio-pref-row">
+          <div class="audio-pref-text">
+            <b>生成笔记时自动保存本帧原声</b>
+            <span>开启：生成笔记会自动截取当前句原声并存入笔记；关闭：可在解析结果下方手动「存入笔记」</span>
+          </div>
+          <button id="audio-pref-autosave" class="lex-switch" type="button" role="switch" aria-checked="true" aria-label="生成笔记时自动保存本帧原声"><i></i></button>
+        </div>
+        <div class="audio-pref-row">
+          <div class="audio-pref-text">
+            <b>原声自动纠错（自动收紧静音）</b>
+            <span>按声音能量裁掉首尾静音、向真实发声位置扩展，修正不精确的字幕时间；可随时手动调整选区</span>
+          </div>
+          <button id="audio-pref-autotrim" class="lex-switch" type="button" role="switch" aria-checked="true" aria-label="原声自动纠错"><i></i></button>
+        </div>
+      </div>
+      <label class="form-field">
+        <span>省 Token</span>
+        <select id="set-token-mode" autocomplete="off">
+          <option value="standard">标准截图 · 1600 px</option>
+          <option value="720p">省流截图 · 720p</option>
+          <option value="480p">省流截图 · 480p（字幕需较大）</option>
+          <option value="text">纯文字 · 不上传截图（仅限文本字幕）</option>
+        </select>
+      </label>
+      <div class="form-field">
+        <span>当前协议</span>
+        <div id="set-protocol-label" class="static-field">OpenAI 兼容 · Chat Completions</div>
+      </div>
+      <label class="form-field">
+        <span>附加讲解要求</span>
+        <textarea id="set-extra" rows="3" maxlength="800" placeholder="例如：重点讲解关西腔与省略句；只解释画面里出现的英文台词……"></textarea>
+      </label>
+      <div id="provider-note" class="provider-note"></div>
+      <div id="settings-test-result" class="test-result hidden" role="status"></div>
+    </div>
+    <footer class="sheet-foot">
+      <button id="btn-test-ai" class="btn btn-ghost sm" type="button">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12l1-8z"/></svg>
+        <span>测试连接</span>
+      </button>
+      <div class="sheet-foot-right">
+        <button class="btn btn-ghost sm" type="button" data-close="settings">取消</button>
+        <button id="btn-save-settings" class="btn btn-primary sm" type="button">保存设置</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<!-- ================= 使用指南弹窗 ================= -->
+<div id="modal-help" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+  <div class="sheet help-sheet">
+    <header class="sheet-head">
+      <div>
+        <h2 id="help-title">三步，把这一帧变成你的笔记</h2>
+        <p>先配置一个支持图片理解的模型 API，然后打开视频，随时停在不懂的那一句。</p>
+      </div>
+      <button class="icon-close" type="button" data-close="help" aria-label="关闭指南"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="sheet-body help-body">
+      <div class="help-steps">
+        <div class="help-step"><i>1</i><div><b>配置模型</b><span>点右上角「模型设置」，选厂商、填 API Key 与视觉模型，测试连接后保存。密钥只存在这台设备上。</span></div></div>
+        <div class="help-step"><i>2</i><div><b>停帧 · AI 解析</b><span>打开本地视频（或 Android 上选择视频文件夹自动扫描）。停在想看懂的画面，按 <kbd>A</kbd> 或点「AI 解析本帧」，AI 会读出台词并讲解生词、语法与语感。</span></div></div>
+        <div class="help-step"><i>3</i><div><b>生成笔记 · 批注</b><span>在解析结果下方点「生成笔记」，截图和 AI 讲解会一起收进笔记。你可以在编辑器里改标题、改讲解、添标签，在画面上圈画，还能写下自己的文字批注。</span></div></div>
+      </div>
+      <div class="help-columns">
+        <div>
+          <h3>快捷键</h3>
+          <dl class="shortcut-list">
+            <div><dt><kbd>空格</kbd> / <kbd>K</kbd></dt><dd>播放 / 暂停</dd></div>
+            <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>后退 / 前进 5 秒</dd></div>
+            <div><dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>上一帧 / 下一帧</dd></div>
+            <div><dt><kbd>A</kbd></dt><dd>AI 解析当前这一帧</dd></div>
+            <div><dt><kbd>T</kbd></dt><dd>显示 / 隐藏画面字幕</dd></div>
+            <div><dt><kbd>M</kbd></dt><dd>静音 / 恢复声音</dd></div>
+            <div><dt><kbd>F</kbd></dt><dd>全屏（可连同学习面板一起全屏）</dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd>关闭弹窗 / 退出全屏</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>S</kbd></dt><dd>在笔记编辑器中保存笔记</dd></div>
+          </dl>
+        </div>
+        <div class="help-notes">
+          <h3>小贴士</h3>
+          <ul>
+            <li><b>硬字幕也能读：</b>画面自带字幕时，不需要额外字幕文件，AI 直接识别图片里的台词。</li>
+            <li><b>软字幕作参考：</b>加载 SRT / VTT 字幕后，AI 解析时会把当前这一句字幕作为参考；字幕偏移可用 <b>−0.5s / +0.5s</b> 校准。Android 上会自动匹配视频同名的字幕文件。</li>
+            <li><b>笔记存在哪：</b>浏览器版笔记存在 IndexedDB，可导出 JSON 备份；Android 版还会把每条笔记以 Markdown（内嵌截图）写入你指定的笔记文件夹，改名、删除会同步。</li>
+            <li><b>视频解码：</b>视频由系统 WebView / 浏览器解码，推荐 MP4（H.264 / AAC）或 WebM；部分 MKV / HEVC 影片可能无法播放，可先转封装。</li>
+            <li><b>DeepSeek 官方协议：</b>在「模型设置」选择 DeepSeek 厂商会填入官方接口与 <code>deepseek-flash</code>（支持图片理解），填上 DeepSeek API Key 即可解析画面；<code>deepseek-v4-pro</code> 目前仅支持文本，不适合截图解析。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 确认框 ================= -->
+<div id="modal-confirm" class="modal confirm-modal hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+  <div class="sheet confirm-sheet">
+    <div class="confirm-body">
+      <div class="confirm-icon" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3.5L2.8 19.5h18.4L12 3.5z"/><path d="M12 9.5v4.5M12 17h.01"/></svg></div>
+      <h2 id="confirm-title">请确认</h2>
+      <p id="confirm-message"></p>
+    </div>
+    <div class="confirm-foot">
+      <button id="confirm-cancel" class="btn btn-ghost sm" type="button">取消</button>
+      <button id="confirm-ok" class="btn btn-primary sm" type="button">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 笔记编辑器 ================= -->
+<div id="modal-note" class="modal note-modal hidden" role="dialog" aria-modal="true" aria-labelledby="note-modal-title">
+  <div class="note-editor">
+    <header class="ne-head">
+      <div>
+        <h2 id="note-modal-title">编辑笔记</h2>
+      </div>
+      <div class="ne-head-actions">
+        <button id="ne-seek" class="paper-btn" type="button" title="回到视频对应画面"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12 8 5.2z" fill="currentColor" stroke="none"/></svg><span>回到视频 00:00</span></button>
+        <button id="ne-export" class="paper-btn" type="button" title="导出为 Markdown（内嵌截图）"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7.5 11.5L12 16l4.5-4.5"/><path d="M4 16v2.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V16"/></svg><span>导出</span></button>
+        <button id="ne-close" class="paper-close" type="button" aria-label="关闭编辑器"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+    </header>
+
+    <div class="ne-body">
+      <section class="ne-visual" aria-label="视频截图与批注">
+        <div class="anno-frame">
+          <canvas id="anno-canvas" data-tool="pen" aria-label="在视频截图上涂画批注"></canvas>
+        </div>
+        <div class="anno-toolbar" role="toolbar" aria-label="批注工具">
+          <div class="anno-tools" role="group" aria-label="工具">
+            <button class="anno-tool active" type="button" data-tool="pen" aria-pressed="true" title="画笔"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.2L16.4 4.6a1.8 1.8 0 012.5 0l.5.5a1.8 1.8 0 010 2.5L8.2 18.8 4 20z"/><path d="M14.5 6.5l3 3"/></svg>画笔</button>
+            <button class="anno-tool" type="button" data-tool="marker" aria-pressed="false" title="荧光笔"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 15.8L18.7 7.6a1.8 1.8 0 00-2.5-2.5L7.9 13.2l2.6 2.6z"/><path d="M9 14.5l-4.5 4.5M5 21h14"/></svg>荧光</button>
+            <button class="anno-tool" type="button" data-tool="eraser" aria-pressed="false" title="橡皮擦（划掉整笔）"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 19.5L3.8 14.8a1.6 1.6 0 010-2.3l9-9a1.6 1.6 0 012.3 0l5.2 5.2a1.6 1.6 0 010 2.3l-7.5 8.5H8.5z"/><path d="M8.5 8.5l7 7M9.5 19.5H20"/></svg>橡皮</button>
+          </div>
+          <div class="anno-colors" role="group" aria-label="颜色">
+            <button class="swatch active" type="button" data-color="#ff5a3c" style="--c:#ff5a3c" aria-label="朱红" aria-pressed="true"></button>
+            <button class="swatch" type="button" data-color="#ffd23f" style="--c:#ffd23f" aria-label="琥珀黄" aria-pressed="false"></button>
+            <button class="swatch" type="button" data-color="#45d6c2" style="--c:#45d6c2" aria-label="青绿" aria-pressed="false"></button>
+            <button class="swatch" type="button" data-color="#5aa9ff" style="--c:#5aa9ff" aria-label="天蓝" aria-pressed="false"></button>
+            <button class="swatch" type="button" data-color="#ffffff" style="--c:#ffffff" aria-label="白色" aria-pressed="false"></button>
+          </div>
+          <div class="anno-ops">
+            <button id="anno-undo" class="anno-op" type="button" title="撤销上一步" aria-label="撤销上一步" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5L4 10l4.5 4.5"/><path d="M4 10h10a5.5 5.5 0 010 11h-2.5"/></svg></button>
+            <button id="anno-clear" class="anno-op" type="button" title="清空全部涂画" aria-label="清空全部涂画" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.8h6V7M6.5 7l.9 12.2A1.5 1.5 0 008.9 20.5h6.2a1.5 1.5 0 001.5-1.3L17.5 7"/><path d="M10 11v5.5M14 11v5.5"/></svg></button>
+          </div>
+        </div>
+        <div class="ne-meta-line"><span id="anno-count">还没有涂画</span><span id="ne-source-meta"></span></div>
+
+        <div id="ne-audio" class="ne-audio hidden" aria-label="原声"></div>
+
+        <div class="ne-comments">
+          <div class="ne-sec-head">
+            <h3>文字批注</h3>
+            <span id="ne-comment-count">0 条</span>
+          </div>
+          <div id="ne-comments-list" class="ne-comments-list"></div>
+          <button id="ne-add-comment" class="add-comment-btn" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>添加一条批注</button>
+        </div>
+      </section>
+
+      <section class="ne-fields" aria-label="笔记内容">
+        <div>
+          <label class="ne-label" for="ne-title">标题</label>
+          <input id="ne-title" class="ne-title-input" type="text" maxlength="80" placeholder="给这条笔记起个名字" autocomplete="off">
+        </div>
+        <div>
+          <label class="ne-label" for="ne-tags">标签</label>
+          <input id="ne-tags" class="ne-tags-input" type="text" maxlength="120" placeholder="日语, 台词" autocomplete="off">
+        </div>
+        <div class="ne-content-wrap">
+          <div class="ne-content-head">
+            <label class="ne-label" for="ne-content">AI 讲解</label>
+            <div class="seg-toggle" id="ne-content-mode" role="tablist" aria-label="讲解编辑模式">
+              <button type="button" data-mode="edit" class="active">编辑</button>
+              <button type="button" data-mode="preview">预览</button>
+            </div>
+          </div>
+          <textarea id="ne-content" class="ne-content-input" spellcheck="false" placeholder="AI 讲解…"></textarea>
+          <div id="ne-content-preview" class="ne-content-preview markdown hidden"></div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="ne-foot">
+      <button id="ne-delete" class="text-btn danger" type="button">删除笔记</button>
+      <div class="ne-foot-right">
+        <span class="ne-save-state" id="ne-save-state"></span>
+        <button id="ne-cancel" class="btn-paper-outline" type="button">取消</button>
+        <button id="ne-save" class="btn btn-primary" type="button">保存笔记</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<!-- ================= 快速切换模型档案 ================= -->
+<div id="profile-pop" class="modal profile-pop-modal hidden" role="dialog" aria-modal="true" aria-labelledby="profile-pop-title">
+  <div class="sheet profile-pop-sheet">
+    <header class="sheet-head">
+      <div>
+        <h2 id="profile-pop-title">切换模型档案</h2>
+      </div>
+      <button class="icon-close" type="button" data-close="profile-pop" aria-label="关闭模型档案切换"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="sheet-body profile-pop-body">
+      <div id="profile-pop-list" class="profile-pop-list" role="listbox" aria-label="模型档案列表"></div>
+    </div>
+    <footer class="sheet-foot">
+      <button id="btn-profile-manage" class="btn btn-primary btn-block sm" type="button" data-pop-action="manage">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.9 2.9l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.9-2.9l.1-.1a1.7 1.7 0 00.3-1.8l-.1-.1a1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.9-2.9l.1.1a1.7 1.7 0 001.8.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.9 2.9l-.1.1a1.7 1.7 0 00-.3 1.8v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+        <span>管理模型档案…</span>
+      </button>
+    </footer>
+  </div>
+</div>
+
+<!-- ================= 自定义词库管理 ================= -->
+<div id="modal-lexicon" class="modal lexicon-modal hidden" role="dialog" aria-modal="true" aria-labelledby="lexicon-title">
+  <div class="sheet lexicon-sheet">
+    <header class="sheet-head">
+      <div>
+        <h2 id="lexicon-title">自定义词库</h2>
+      </div>
+      <button class="icon-close" type="button" data-close="lexicon" aria-label="关闭词库管理"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="sheet-body lexicon-body">
+      <section id="lexicon-builtin" class="lexicon-builtin" aria-label="内置词表">
+        <div class="lexicon-builtin-head">
+          <div class="lexicon-builtin-text"><b>内置词表</b><span id="lexicon-builtin-hint">考级模式自动匹配，补足自定义命中</span></div>
+          <button id="builtin-lexicon-toggle" class="lex-switch" type="button" role="switch" aria-checked="true" aria-label="启用内置词表" title="启用 / 屏蔽内置词表"><i></i></button>
+        </div>
+        <div id="lexicon-builtin-rows" class="lexicon-builtin-rows">
+          <div class="lexicon-builtin-row">
+            <div class="lexicon-builtin-text"><b>日语 N2 内置高频词表</b><span>考级模式自动匹配，补足自定义命中</span></div>
+            <span class="lexicon-badge is-builtin" data-builtin-badge>内置 · 始终启用</span>
+          </div>
+          <div class="lexicon-builtin-row">
+            <div class="lexicon-builtin-text"><b>英语四六级内置高频词表</b><span>考级模式自动匹配，补足自定义命中</span></div>
+            <span class="lexicon-badge is-builtin" data-builtin-badge>内置 · 始终启用</span>
+          </div>
+        </div>
+        <p class="lexicon-rule">同一模式下最多绑定 3 个自定义词库。解析时自定义词库命中优先，内置词表补足，最多 8 个候选。关闭上方开关可完全屏蔽内置词表，只启用自定义词库。</p>
+      </section>
+      <section class="lexicon-import" aria-label="导入自定义词库">
+        <div class="lexicon-sec-head">
+          <h3>导入自定义词库</h3>
+          <div class="lexicon-template-row">
+            <span>模板</span>
+            <button class="link-btn" type="button" data-lexicon-template="csv">CSV</button>
+            <button class="link-btn" type="button" data-lexicon-template="tsv">TSV</button>
+            <button class="link-btn" type="button" data-lexicon-template="txt">TXT</button>
+            <button class="link-btn" type="button" data-lexicon-template="json">JSON</button>
+          </div>
+        </div>
+        <div class="lexicon-import-row">
+          <input id="lexicon-import-name" type="text" maxlength="40" placeholder="词库名称（可选，最多 40 字）" autocomplete="off" aria-label="词库名称">
+          <button id="btn-lexicon-import" class="btn btn-primary sm" type="button">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></svg>
+            <span>导入文件</span>
+          </button>
+        </div>
+        <p class="lexicon-import-note">支持 CSV、TSV、TXT、JSON，单个文件不超过 5MB、最多 30,000 条；自动去重并识别语言。</p>
+        <div class="lexicon-format-hint" aria-label="CSV 标准格式示例">
+          <b>CSV 标准格式（UTF-8，第一行表头）</b>
+          <code>word,reading,meaning,pos,level</code>
+          <code>夕日,ゆうひ,夕阳,名词,N2 核心</code>
+          <span>最少只需 word（词形）一列；读音 / 释义 / 词性 / 级别可留空，中文表头「单词,读音,释义,词性,级别」也能识别。可点上方「CSV」下载可导入模板。</span>
+        </div>
+        <div id="lexicon-import-preview" class="lexicon-preview hidden" role="status"></div>
+      </section>
+      <section class="lexicon-list-sec" aria-label="我的自定义词库">
+        <div class="lexicon-sec-head">
+          <h3>我的自定义词库</h3>
+          <span id="lexicon-count" class="lexicon-list-count"></span>
+        </div>
+        <div id="lexicon-list" class="lexicon-list"></div>
+      </section>
+    </div>
+    <footer class="sheet-foot lexicon-foot">
+      <span class="lexicon-foot-note">词库只保存在这台设备上</span>
+      <button class="btn btn-ghost sm" type="button" data-close="lexicon">关闭</button>
+    </footer>
+  </div>
+</div>
+
+<!-- 提示条 -->
+<!-- ================= 原声选区 / 截取 ================= -->
+<div id="modal-audio" class="modal audio-modal hidden" role="dialog" aria-modal="true" aria-labelledby="audio-title">
+  <div class="sheet audio-sheet">
+    <header class="sheet-head">
+      <div>
+        <h2 id="audio-title">原声选区</h2>
+      </div>
+      <button class="icon-close" type="button" data-close="audio" aria-label="关闭原声选区"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="sheet-body audio-body">
+      <div id="audio-sentence" class="audio-sentence"></div>
+      <div class="audio-window">
+        <div class="audio-window-head">
+          <span id="audio-anchor-label"></span>
+          <span id="audio-span-label" class="audio-span-label"></span>
+        </div>
+        <div class="audio-ruler" id="audio-ruler" aria-hidden="true">
+          <div class="audio-ruler-sel" id="audio-ruler-sel"></div>
+          <div class="audio-ruler-play" id="audio-ruler-play" hidden></div>
+        </div>
+        <label class="audio-slider">
+          <span>起点</span>
+          <input id="audio-start" type="range" step="0.05" aria-label="选区起点">
+          <output id="audio-start-label"></output>
+        </label>
+        <label class="audio-slider">
+          <span>终点</span>
+          <input id="audio-end" type="range" step="0.05" aria-label="选区终点">
+          <output id="audio-end-label"></output>
+        </label>
+        <div class="audio-range-actions">
+          <button id="audio-reset-range" class="link-btn" type="button">恢复默认选区</button>
+          <span class="audio-hint" id="audio-hint">以打开面板时的播放位置为中心，前后各 30 秒内可调；单条最长 30 秒</span>
+        </div>
+      </div>
+      <div class="audio-capture-row">
+        <button id="audio-preview" class="btn btn-ghost sm" type="button" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5z" fill="currentColor" stroke="none"/></svg><span>试听选区</span></button>
+        <button id="audio-capture" class="btn btn-primary sm" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6.5" r="2.4"/><circle cx="6" cy="17.5" r="2.4"/><path d="M8.2 8.1L20 17.6M8.2 15.9L20 6.4"/></svg><span>截取原声</span></button>
+      </div>
+      <div id="audio-progress" class="audio-progress hidden" role="status"></div>
+      <div id="audio-result" class="audio-result hidden"></div>
+    </div>
+    <footer class="sheet-foot">
+      <span class="audio-foot-note">试听只播放视频原声，不会保存；截取后随笔记保存</span>
+      <div class="sheet-foot-right">
+        <button id="audio-done" class="btn btn-ghost sm" type="button" data-close="audio">完成</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<div id="toasts" aria-live="polite" aria-atomic="false"></div>
+
+<!-- 隐藏文件选择器 -->
+<input id="input-video" type="file" accept="video/*,.mp4,.m4v,.webm,.mov,.mkv,.avi,.ts,.m2ts,.ogv,.flv" multiple hidden>
+<input id="input-subs" type="file" accept=".srt,.vtt,text/vtt" hidden>
+<input id="input-lexicon-file" type="file" accept=".csv,.tsv,.txt,.json,text/csv,text/tab-separated-values,text/plain,application/json" hidden>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+1
+00:00:01,000 --> 00:00:02,500
+Hello there, how are you?
+
+2
+00:00:04,000 --> 00:00:05,000
+This sentence ends early in the subtitle.
+
+3
+00:00:08,000 --> 00:00:09,500
+Cherish this moment.

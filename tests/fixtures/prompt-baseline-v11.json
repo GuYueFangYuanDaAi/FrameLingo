@@ -1,0 +1,440 @@
+{
+  "version": "v1.1",
+  "digest": "sha256(system+user+maxTokens+mode+input+hits)",
+  "cases": {
+    "g_img_default": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "",
+      "mode": "general"
+    },
+    "g_img_sub": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "ねえ、見て。夕日がこんなに近いよ。",
+      "mode": "general"
+    },
+    "g_img_extra": {
+      "langName": "简体中文",
+      "extraPrompt": "重点讲解关西腔与省略句",
+      "subtitle": "ねえ、見て。夕日がこんなに近いよ。",
+      "mode": "general"
+    },
+    "g_img_en": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "We should cherish every opportunity and implement the plan.",
+      "mode": "general"
+    },
+    "g_img_zh": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "今天的晚霞真好看，明天还要再来。",
+      "mode": "general"
+    },
+    "g_txt_default": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "ねえ、見て。夕日がこんなに近いよ。",
+      "mode": "general",
+      "hasImage": false
+    },
+    "g_txt_empty": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "",
+      "mode": "general",
+      "hasImage": false
+    },
+    "g_txt_ctx": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "ねえ、見て。夕日がこんなに近いよ。",
+      "mode": "general",
+      "hasImage": false,
+      "context": "下一句：今日だけは、帰りたくないな。"
+    },
+    "g_txt_en": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "We should cherish every opportunity and implement the plan.",
+      "mode": "general",
+      "hasImage": false
+    },
+    "n2_img_sub": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "ねえ、見て。夕日がこんなに近いよ。",
+      "mode": "n2"
+    },
+    "n2_img_around": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "周辺の状況を詳しく説明してください。",
+      "mode": "n2"
+    },
+    "n2_img_empty": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "",
+      "mode": "n2"
+    },
+    "n2_img_extra": {
+      "langName": "简体中文",
+      "extraPrompt": "只讲 N2 词汇",
+      "subtitle": "ねえ、見て。夕日がこんなに近いよ。",
+      "mode": "n2"
+    },
+    "n2_txt_sub": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "ねえ、見て。夕日がこんなに近いよ。",
+      "mode": "n2",
+      "hasImage": false
+    },
+    "n2_txt_around": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "周辺の状況を詳しく説明してください。",
+      "mode": "n2",
+      "hasImage": false
+    },
+    "n2_txt_ctx": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "ねえ、見て。夕日がこんなに近いよ。",
+      "mode": "n2",
+      "hasImage": false,
+      "context": "下一句：今日だけは、帰りたくないな。"
+    },
+    "n2_txt_empty": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "",
+      "mode": "n2",
+      "hasImage": false
+    },
+    "cet_img_sub": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "We should cherish every opportunity and implement the plan.",
+      "mode": "cet"
+    },
+    "cet_img_sub2": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "I never thought I'd appreciate this place so much.",
+      "mode": "cet"
+    },
+    "cet_img_empty": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "",
+      "mode": "cet"
+    },
+    "cet_txt_sub": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "We should cherish every opportunity and implement the plan.",
+      "mode": "cet",
+      "hasImage": false
+    },
+    "cet_txt_ctx": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "We should cherish every opportunity and implement the plan.",
+      "mode": "cet",
+      "hasImage": false,
+      "context": "下一句：I never thought I'd appreciate this place so much."
+    },
+    "n2_mis_en": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "We should cherish every opportunity and implement the plan.",
+      "mode": "n2"
+    },
+    "n2_mis_zh": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "今天的晚霞真好看，明天还要再来。",
+      "mode": "n2"
+    },
+    "cet_mis_ja": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "ねえ、見て。夕日がこんなに近いよ。",
+      "mode": "cet"
+    },
+    "cet_mis_zh": {
+      "langName": "简体中文",
+      "extraPrompt": "",
+      "subtitle": "今天的晚霞真好看，明天还要再来。",
+      "mode": "cet"
+    }
+  },
+  "records": {
+    "g_img_default": {
+      "hash": "d6c89d75ebcf5e74ab09dd8330d0d4bfa6e71bcfd648cdf0d47e69a0e1b5e406",
+      "mode": "general",
+      "input": "image",
+      "maxTokens": 2600,
+      "hits": []
+    },
+    "g_img_sub": {
+      "hash": "9c7fa9e98d03eac1864b58c766d2a68a56ec7bfdee57b57b9bceb449d4ecf4ef",
+      "mode": "general",
+      "input": "image",
+      "maxTokens": 2600,
+      "hits": []
+    },
+    "g_img_extra": {
+      "hash": "ed2af405d823812d6b6b31763df58b6961a3f0ecd4fb6555eacdfb724da9ea5b",
+      "mode": "general",
+      "input": "image",
+      "maxTokens": 2600,
+      "hits": []
+    },
+    "g_img_en": {
+      "hash": "66f04b729120e3d9c5809ebb0a1c5c7df07af89b0ca8f5d95e299224936d9135",
+      "mode": "general",
+      "input": "image",
+      "maxTokens": 2600,
+      "hits": []
+    },
+    "g_img_zh": {
+      "hash": "7a4912495f94e1f9878e5dcb5f7549412abede217ea62a02b8d69f3da594f16c",
+      "mode": "general",
+      "input": "image",
+      "maxTokens": 2600,
+      "hits": []
+    },
+    "g_txt_default": {
+      "hash": "909734a65531b6c497b3d065153ac6eb27fc795ed747c198c8f8162523d47ec6",
+      "mode": "general",
+      "input": "text",
+      "maxTokens": 2600,
+      "hits": []
+    },
+    "g_txt_empty": {
+      "hash": "fcba570359deeb902fb2a133233075c049309ced5153e7611cd5113b03e7ea1a",
+      "mode": "general",
+      "input": "text",
+      "maxTokens": 2600,
+      "hits": []
+    },
+    "g_txt_ctx": {
+      "hash": "6e8d0f26a2a8c26a627885b326f4b3012af1e4f2bf89b80629363876e32ed2c8",
+      "mode": "general",
+      "input": "text",
+      "maxTokens": 2600,
+      "hits": []
+    },
+    "g_txt_en": {
+      "hash": "441106dbe797670b192e0218088651c00d738ac244d80277ea051524987dc178",
+      "mode": "general",
+      "input": "text",
+      "maxTokens": 2600,
+      "hits": []
+    },
+    "n2_img_sub": {
+      "hash": "07b85ffd2d2290cebd1f7ca6cbef73681adba17cf94636b8f506eb674c860902",
+      "mode": "n2",
+      "input": "image",
+      "maxTokens": 3600,
+      "hits": [
+        {
+          "word": "夕日",
+          "reading": "ゆうひ",
+          "level": "n2",
+          "idx": 6,
+          "len": 2
+        }
+      ]
+    },
+    "n2_img_around": {
+      "hash": "2f1aa877d2f4c5fe56292ae8a94d2b26da7264112b83183a0533a88727b78bce",
+      "mode": "n2",
+      "input": "image",
+      "maxTokens": 3600,
+      "hits": [
+        {
+          "word": "周辺",
+          "reading": "しゅうへん",
+          "level": "n2",
+          "idx": 0,
+          "len": 2
+        }
+      ]
+    },
+    "n2_img_empty": {
+      "hash": "c04534a190cf3b1564f4c4dbfd12f678d6fe536d265c3ac5911808173ffb3556",
+      "mode": "n2",
+      "input": "image",
+      "maxTokens": 3600,
+      "hits": []
+    },
+    "n2_img_extra": {
+      "hash": "9abd4f796432a68338d2c18f76ec4bd51542a6107359eea7d0542f376d7d19e1",
+      "mode": "n2",
+      "input": "image",
+      "maxTokens": 3600,
+      "hits": [
+        {
+          "word": "夕日",
+          "reading": "ゆうひ",
+          "level": "n2",
+          "idx": 6,
+          "len": 2
+        }
+      ]
+    },
+    "n2_txt_sub": {
+      "hash": "941a1994905e97c5111630fa6b57c806605a51463a071de93a9c54b1f2d042b5",
+      "mode": "n2",
+      "input": "text",
+      "maxTokens": 3600,
+      "hits": [
+        {
+          "word": "夕日",
+          "reading": "ゆうひ",
+          "level": "n2",
+          "idx": 6,
+          "len": 2
+        }
+      ]
+    },
+    "n2_txt_around": {
+      "hash": "4dde76e6a088b9a838322357ee07e0a54aa51ba7d4d196cf35c01501385721af",
+      "mode": "n2",
+      "input": "text",
+      "maxTokens": 3600,
+      "hits": [
+        {
+          "word": "周辺",
+          "reading": "しゅうへん",
+          "level": "n2",
+          "idx": 0,
+          "len": 2
+        }
+      ]
+    },
+    "n2_txt_ctx": {
+      "hash": "34e1373b1b17fdc8fe0000b6a7ad3bfc0ae25ba525c9202ecc31f4bc05868411",
+      "mode": "n2",
+      "input": "text",
+      "maxTokens": 3600,
+      "hits": [
+        {
+          "word": "夕日",
+          "reading": "ゆうひ",
+          "level": "n2",
+          "idx": 6,
+          "len": 2
+        }
+      ]
+    },
+    "n2_txt_empty": {
+      "hash": "72d049ebb81c5e58f9ac667c97c73d18d5186a2ba3084c89324dd72a629100bf",
+      "mode": "n2",
+      "input": "text",
+      "maxTokens": 3600,
+      "hits": []
+    },
+    "cet_img_sub": {
+      "hash": "bdf74564969e5c1db836537f07fb533c68ab15f694afa2ecc14537a68c720aa4",
+      "mode": "cet",
+      "input": "image",
+      "maxTokens": 3600,
+      "hits": [
+        {
+          "word": "cherish",
+          "level": "cet4",
+          "idx": 10
+        },
+        {
+          "word": "implement",
+          "level": "cet4",
+          "idx": 40
+        }
+      ]
+    },
+    "cet_img_sub2": {
+      "hash": "3ba0e6dee589ca246047bd9cc90bfcbec3ac411d5064a6481289a66ea236dceb",
+      "mode": "cet",
+      "input": "image",
+      "maxTokens": 3600,
+      "hits": []
+    },
+    "cet_img_empty": {
+      "hash": "c37c6e0cb209eea70d91e08be51e0ff538f102a363ecd808aa87cc1dc289b7b5",
+      "mode": "cet",
+      "input": "image",
+      "maxTokens": 3600,
+      "hits": []
+    },
+    "cet_txt_sub": {
+      "hash": "b0bbdc74f317d812a033bb4ee70bf423587739bb7c64932a2e80f9b78b6257a4",
+      "mode": "cet",
+      "input": "text",
+      "maxTokens": 3600,
+      "hits": [
+        {
+          "word": "cherish",
+          "level": "cet4",
+          "idx": 10
+        },
+        {
+          "word": "implement",
+          "level": "cet4",
+          "idx": 40
+        }
+      ]
+    },
+    "cet_txt_ctx": {
+      "hash": "e72b04ee3ebb92b9281b3d98237eb01edcbb47f92e5bc1ae182fec111dff0391",
+      "mode": "cet",
+      "input": "text",
+      "maxTokens": 3600,
+      "hits": [
+        {
+          "word": "cherish",
+          "level": "cet4",
+          "idx": 10
+        },
+        {
+          "word": "implement",
+          "level": "cet4",
+          "idx": 40
+        }
+      ]
+    },
+    "n2_mis_en": {
+      "hash": "66f04b729120e3d9c5809ebb0a1c5c7df07af89b0ca8f5d95e299224936d9135",
+      "mode": "general",
+      "input": "image",
+      "maxTokens": 2600,
+      "hits": []
+    },
+    "n2_mis_zh": {
+      "hash": "e4f6874b41238fc068bf64df2115d8ed1ea9e4b364f0ba9553c4d9458fc74711",
+      "mode": "n2",
+      "input": "image",
+      "maxTokens": 3600,
+      "hits": []
+    },
+    "cet_mis_ja": {
+      "hash": "9c7fa9e98d03eac1864b58c766d2a68a56ec7bfdee57b57b9bceb449d4ecf4ef",
+      "mode": "general",
+      "input": "image",
+      "maxTokens": 2600,
+      "hits": []
+    },
+    "cet_mis_zh": {
+      "hash": "7a4912495f94e1f9878e5dcb5f7549412abede217ea62a02b8d69f3da594f16c",
+      "mode": "general",
+      "input": "image",
+      "maxTokens": 2600,
+      "hits": []
+    }
+  }
+}

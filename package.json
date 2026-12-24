@@ -1,0 +1,25 @@
+{
+  "name": "framelingo",
+  "version": "1.6.0",
+  "private": true,
+  "description": "帧语 FrameLingo —— 把不懂的那一帧留给 AI 讲解，并收进可批注的图影笔记。本地视频播放器 + AI 台词精读 + 笔记。",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "demo:build": "node scripts/make-demo.mjs",
+    "test": "node tests/smoke.mjs && node tests/study-modes.mjs && node tests/profiles.mjs && node tests/lexicons.mjs && node tests/vocab.mjs && node tests/audio.mjs && node tests/native-sim.mjs && node tests/embedded-subs.mjs && node tests/pgs.mjs",
+    "test:smoke": "node tests/smoke.mjs",
+    "test:modes": "node tests/study-modes.mjs",
+    "test:profiles": "node tests/profiles.mjs",
+    "test:lexicons": "node tests/lexicons.mjs",
+    "test:vocab": "node tests/vocab.mjs",
+    "test:audio": "node tests/audio.mjs",
+    "test:mobile": "node tests/native-sim.mjs",
+    "test:embedded": "node tests/embedded-subs.mjs",
+    "test:pgs": "node tests/pgs.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.63.0"
+  }
+}

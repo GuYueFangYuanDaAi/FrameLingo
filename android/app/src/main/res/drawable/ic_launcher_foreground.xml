@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 取景框四角 -->
+    <path
+        android:pathData="M36,45 L36,36 L45,36 M63,36 L72,36 L72,45 M36,63 L36,72 L45,72 M63,72 L72,72 L72,63"
+        android:strokeColor="#F2ECE3"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- 画面中央的星芒 -->
+    <path
+        android:pathData="M54,40 L57.8,50.2 L68,54 L57.8,57.8 L54,68 L50.2,57.8 L40,54 L50.2,50.2 Z"
+        android:fillColor="#E8A465" />
+</vector>

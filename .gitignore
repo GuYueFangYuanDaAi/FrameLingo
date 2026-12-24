@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# local runtime / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+local.properties
+
+# Android build output & Gradle cache
+android/.gradle/
+android/build/
+android/app/build/
+
+# test-generated screenshots
+tests/screenshots/
+
+# misc local env
+.env
+.env.*
+*.log
