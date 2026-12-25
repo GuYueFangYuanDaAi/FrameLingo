@@ -25,13 +25,13 @@ npm test          # 9 套离线端到端测试，共 109 步
 | `npm run test:embedded` | `tests/embedded-subs.mjs` | 15 |
 | `npm run test:pgs` | `tests/pgs.mjs` | 12 |
 
-最近一次全量结果（v1.6.0）：**9 套 109 步全部通过**。
+最近一次全量结果（v1.7.0）：**9 套 109 步全部通过**。
 
 ## 各套覆盖范围
 
 ### 1. `tests/smoke.mjs`（18 步）
 
-桌面 1440×900 全流程：首次引导 → 示例片段播放 / 字幕 → 未配置提示 → 模型设置与测试连接 → DeepSeek 官方协议（Key 校验、`thinking: {type:"disabled"}`、Bearer）→ 台词搜索 / 跳转 / 偏移 / 字幕开关 → AI 解析 → 生成笔记 → 编辑标题 / 标签 / Markdown 预览 / 文字批注 → Canvas 画笔 / 荧光笔 / 撤销 / 橡皮擦 → `Ctrl+S` 保存 → 最近观看与续播 / 从头播放 → 刷新持久化 → 回到视频时间点 / 导出 Markdown 与 JSON / 删除 / 导入恢复 → 本地视频 + 同名字幕与「仅本片」筛选 → 401 错误与重试 / 非 JSON 原文回退 → 取消解析 / 逐帧与快退快捷键 / 帮助弹窗 → 全程无未捕获脚本错误。
+桌面 1440×900 全流程：首次引导（含「打开视频文件夹」入口）→ 示例片段播放 / 字幕 → 未配置提示 → 模型设置与测试连接 → DeepSeek 官方协议（Key 校验、`thinking: {type:"disabled"}`、Bearer）→ 台词搜索 / 跳转 / 偏移 / 字幕开关 → AI 解析 → 生成笔记 → 编辑标题 / 标签 / Markdown 预览 / 文字批注 → Canvas 画笔 / 荧光笔 / 撤销 / 橡皮擦 → `Ctrl+S` 保存 → 最近观看与续播 / 从头播放 → 刷新持久化 → 回到视频时间点 / 导出 Markdown 与 JSON / 删除 / 导入恢复 → 本地视频 + 同名字幕与「仅本片」筛选 → **打开视频文件夹（临时目录内 `demo.webm`、`demo.srt`、`demo.en.srt`、`other-notes.vtt`）：自动读取同文件夹全部字幕并作为来源选项，切换英文字幕后画面字幕 / 提示同步，再切回默认** → 401 错误与重试 / 非 JSON 原文回退 → 取消解析 / 逐帧与快退快捷键 / 帮助弹窗 → 全程无未捕获脚本错误（截图含 `14-folder-subtitles.png`）。
 
 ### 2. `tests/study-modes.mjs`（12 步）
 
@@ -69,7 +69,7 @@ npm test          # 9 套离线端到端测试，共 109 步
 
 ### 7. `tests/native-sim.mjs`（18 步）
 
-在 Chromium 中注入与 `NativeBridge.java` 契约一致的 `window.FrameLingoNative` 假实现，按真实回调顺序驱动移动端流程：首启视频库与安全区、选择文件夹与扫描、从 SAF 打开视频、DeepSeek 协议、原生 HTTP 解析、笔记生成与文件夹同步（M1–M9）；非原生手机浏览器首页 / 横屏 / 320px 小屏 / Dock 抽屉 / 返回键链路（M10–M13）；学习模式、OpenCode Go、省 Token、原生桥自定义词库与屏蔽内置（M14–M17）；**M18 笔记文件夹原声旁路**（`syncNoteAudio` 写入 `.原声1.wav`、RIFF 头校验、Markdown `## 原声` 链接、改名同步重命名、删除清理）。
+在 Chromium 中注入与 `NativeBridge.java` 契约一致的 `window.FrameLingoNative` 假实现，按真实回调顺序驱动移动端流程：首启视频库与安全区、选择文件夹与扫描、从 SAF 打开视频（**`getVideoSubtitles` 返回视频所在文件夹的 demo.srt / demo.en.srt / other.vtt，断言来源选项三项并切换英文字幕后切回默认**）、DeepSeek 协议、原生 HTTP 解析、笔记生成与文件夹同步（M1–M9）；非原生手机浏览器首页 / 横屏 / 320px 小屏 / Dock 抽屉 / 返回键链路（M10–M13）；学习模式、OpenCode Go、省 Token、原生桥自定义词库与屏蔽内置（M14–M17）；**M18 笔记文件夹原声旁路**（`syncNoteAudio` 写入 `.原声1.wav`、RIFF 头校验、Markdown `## 原声` 链接、改名同步重命名、删除清理）。
 
 ### 8. `tests/embedded-subs.mjs`（15 步）
 

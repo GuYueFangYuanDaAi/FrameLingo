@@ -546,7 +546,7 @@ async function nativeCallProvider(s, { system, user, image, timeoutMs = 120_000,
   const dataUrl = image ? /^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,(.+)$/s.exec(image) : null;
   if (image && !dataUrl) throw new AIError('截图格式不受支持', { status: 400 });
   const go = isOpenCodeGo(s);
-  const goHeaders = go ? { 'x-opencode-session': goSessionId(), 'user-agent': 'framelingo-android/1.6' } : {};
+  const goHeaders = go ? { 'x-opencode-session': goSessionId(), 'user-agent': 'framelingo-android/1.7' } : {};
 
   if (s.protocol === 'anthropic') {
     const content = [];

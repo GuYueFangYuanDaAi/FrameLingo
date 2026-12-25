@@ -18,9 +18,9 @@
 ┌──────────────────────── Android APK ──────────────────────────────┐
 │ MainActivity（WebView + edge-to-edge + 安全区 + 沉浸 + SAF 选择） │
 │   │ 加载 http://127.0.0.1:<随机回环端口>/（LocalServer 静态资源）  │
-│   ├─ LibraryStore：SharedPreferences(fl_library) + SAF 读写       │
+│   ├─ LibraryStore：SharedPreferences(fl_library) + SAF 读写（扫描视频与同文件夹全部字幕）│
 │   ├─ LocalServer：/saf-video/<id> 支持 Range 流式读 SAF 文件       │
-│   └─ NativeBridge（@JavascriptInterface）：原生 HTTP、文件夹选择、│
+│   └─ NativeBridge（@JavascriptInterface）：原生 HTTP、读取视频文件夹全部字幕、文件夹选择、│
 │      写盘 / 同步笔记 Markdown 与原声 WAV、沉浸与系统栏            │
 └───────────────────────────────────────────────────────────────────┘
 ```
@@ -31,7 +31,7 @@
 
 | 模块 | 职责 |
 | --- | --- |
-| `public/js/app.js` | 全局状态、设置草稿与模型档案、快速切换浮层、自定义词库弹窗、词表模式切换、角色原声（结果区原声条 / 选区面板 / 循环 / 截取 / 随笔记保存）、最近观看与进度、AI 解析流程、字幕来源、快捷键、全部事件绑定 |
+| `public/js/app.js` | 全局状态、设置草稿与模型档案、快速切换浮层、自定义词库弹窗、词表模式切换、角色原声（结果区原声条 / 选区面板 / 循环 / 截取 / 随笔记保存）、最近观看与进度、本地视频 / 文件夹与多外挂字幕来源、AI 解析流程、快捷键、全部事件绑定 |
 | `public/js/ai.js` | 厂商预设（OpenAI 兼容 / DeepSeek / Anthropic / Gemini / OpenCode Go）、多模型档案存取与旧设置迁移、全局偏好、`profileSignature`、OpenCode Go 会话 ID、代理 / 原生 HTTP 两套调用、结果 JSON 规整、Markdown 生成、`speakText` |
 | `public/js/study-modes.js` | 学习模式（通用 / 日语 N2 / 英语四六级）：提示词片段、内置高频词表命中、自定义词库命中合并（自定义优先 + 内置补足 ≤ 8）、语言回退 |
 | `public/js/exam-wordlists.js` | 内置考级词表纯数据：日语 N2 1565 条；英语四级 1200 条 + 六级 800 条（去重后 3565 个词形） |
@@ -43,7 +43,7 @@
 | `public/js/player.js` | 自定义控制条、逐帧、截图（可叠加 PGS）、字幕叠加、全屏 / 原生沉浸、进度拖动、倍速、音量记忆 |
 | `public/js/embedded-subs.js` | 内封字幕解封器：MKV / WebM（EBML）与 MP4 / MOV（ISO BMFF）字幕轨探测与抽取，支持文本轨（SRT / ASS / WebVTT / mov_text）与 PGS 图形轨、zlib / header-stripping 解压、一次扫描多轨缓存 |
 | `public/js/pgs.js`、`pgs-overlay.js` | PGS 图形字幕解码器（段解析、RLE、YCrCb 调色板、状态机、RGBA 合成）与画布叠加层（对齐视频显示区域、按需解码、`drawInto` 供 AI 截帧合成） |
-| `public/js/bridge.js` | Android 原生桥封装：回环回调注册、安全区注入、原生 HTTP、写盘、笔记 Markdown / 原声 WAV 同步、沉浸与浅色系统栏 |
+| `public/js/bridge.js` | Android 原生桥封装：回环回调注册、安全区注入、原生 HTTP、读取视频文件夹全部字幕、写盘、笔记 Markdown / 原声 WAV 同步、沉浸与浅色系统栏 |
 | `public/js/subtitles.js` | SRT / VTT 解析、当前 cue 查找、偏移计算 |
 | `public/js/db.js` | IndexedDB `framelingo-db`（版本 2）：`notes`、`kv`、`lexicons`；自动从 v1 升级并保留旧数据 |
 | `public/js/util.js` | 图标、toast、确认框、下载、文本转义、时间格式化、原生写盘回退、Markdown 渲染辅助 |
@@ -116,7 +116,10 @@ video (HTMLVideoElement)
 
 ## 6. 字幕与 PGS
 
-- 外挂字幕：桌面选择文件或拖入；Android 扫描视频文件夹时按同名匹配 `.srt`（优先）/ `.vtt`。
+- 外挂字幕：
+  - 桌面选择本地视频时可同时选中或多选多个 `.srt` / `.vtt`；点「打开视频文件夹」会取第一个视频，并读取该视频所在同一目录的全部字幕；拖入多个字幕或在已有视频上追加字幕同样进入候选列表。单个文件限制 2MB，按 `subtitlePriority` 排序（同名 srt → 同名 vtt → 同系列前缀 → 其它 srt / vtt），第一项默认应用，其余加入「字幕来源」下拉（`external`、`external:1`…）。
+  - Android 扫描时按目录分组字幕，每个视频对应同目录全部字幕（最多 24 个，同名 srt 优先）；打开视频时经 `FrameLingoNative.getVideoSubtitles(videoId)` 读取全部字幕文本并加入「字幕来源」；旧壳没有该方法时回退 `subName / subText`。
+  - 状态：`state.externalSubs: [{ name, text }]`、`state.externalSub: { name, text }`（当前激活）、`state.externalSubIndex`；`state.subOrigin` 为 `{ kind:'external', externalIndex }` 或 `{ kind:'embedded', trackKey }`。切换来源会同步画面字幕、台词列表、搜索、偏移与 AI 引用字幕。
 - 内封字幕：打开视频时通过 Blob / `Range` 流式读取容器头部与必要数据，探测所有可处理轨并抽取入内存缓存（最多 12 条；PGS 原始数据总量超约 96MB 时淘汰最早未使用项）。
 - 自动选轨：有文本轨时优先文本轨（按讲解语言 → 默认轨 → 强制轨降权 → 轨道顺序），只有 PGS 时选 PGS；已有外挂 / 同名 / 示例字幕时不被内封轨覆盖，只在「字幕来源」中提供切换。
 - PGS：不预渲染整片；只解码当前时刻生效的显示集合，只在显示集合切换时重绘；透明 / 裁剪 / 调色板更新 / Acquisition Point 等由 `pgs.js` 状态机处理。
@@ -133,6 +136,7 @@ video (HTMLVideoElement)
 | `syncNoteFile(id, filename, markdown)` | 新建 / 改名 / 覆盖笔记 Markdown |
 | `syncNoteAudio(id, filename, mime, base64)` | 写入 / 重命名原声旁路 WAV（`<noteId>#aN`） |
 | `removeNoteFile(id)` | 删除笔记 Markdown 及该笔记全部原声旁路文件 |
+| `getVideoSubtitles(id)` | 读取该视频同文件夹全部字幕 `{ ok, subs:[{name,text}] }`（每份 ≤384KB） |
 | `httpRequest(id, url, method, headersJson, body, timeoutMs)` / `cancelHttp(id)` | 原生网络请求与取消 |
 
 回调：`__frameLingoNativeReady`、`__frameLingoOnLibraryScanning`、`__frameLingoOnVideoFolderPicked`、`__frameLingoOnNotesFolderPicked`、`__frameLingoNativeResolve / Reject`、`__frameLingoSetInsets` 等。

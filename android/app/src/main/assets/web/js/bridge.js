@@ -20,6 +20,18 @@ export function getNativeLibrary() {
   try { return parseJsonSafe(native().getLibrary(), {}) || {}; } catch { return {}; }
 }
 
+/** 读取某个视频所在文件夹里的全部字幕（名称 + 文本）；旧壳没有该方法时返回 null 由调用方回退到 subName / subText。 */
+export function fetchVideoSubtitles(videoId) {
+  if (!isNative() || !videoId || typeof native().getVideoSubtitles !== 'function') return null;
+  try {
+    const res = parseJsonSafe(native().getVideoSubtitles(String(videoId)), null);
+    if (!res || res.ok === false || !Array.isArray(res.subs)) return null;
+    return res.subs
+      .filter((s) => s && typeof s.name === 'string' && typeof s.text === 'string' && s.text.trim())
+      .map((s) => ({ name: s.name, text: s.text }));
+  } catch { return null; }
+}
+
 export function chooseVideoFolder() {
   if (!isNative()) return false;
   try { native().chooseVideoFolder(); return true; } catch { return false; }

@@ -100,6 +100,11 @@ public class NativeBridge {
     }
 
     @JavascriptInterface
+    public String getVideoSubtitles(String id) {
+        return library.videoSubtitles(id);
+    }
+
+    @JavascriptInterface
     public void removeNoteFile(String id) {
         library.removeNoteFile(id);
     }

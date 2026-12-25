@@ -2,11 +2,11 @@
 
 **看剧学语言：把不懂的那一帧留给 AI，连同截图一起收进可圈可点的图影笔记。**
 
-帧语是一个跑在本机的本地视频学习播放器：看日剧、美剧或任何外语视频时，遇到生词、没听清的台词或读不懂的字幕，按一下按钮（或快捷键 `A`），它会把**当前这一帧画面**发给你自己的 AI 视觉模型，解析画面中的台词、生词、语法与语境；再点「生成笔记」，就能把截图、讲解、圈画批注一并收进笔记。它还支持**只截取视频里角色的真实原声**来反复听、按**单词表选择栏**过滤的词表模式，以及 Android 原生安装包。
+帧语是一个跑在本机的本地视频学习播放器：看日剧、美剧或任何外语视频时，遇到生词、没听清的台词或读不懂的字幕，按一下按钮（或快捷键 `A`），它会把**当前这一帧画面**发给你自己的 AI 视觉模型，解析画面中的台词、生词、语法与语境；再点「生成笔记」，就能把截图、讲解、圈画批注一并收进笔记。它还支持**自动读取视频所在文件夹的全部字幕**、**只截取视频里角色的真实原声**来反复听、按**单词表选择栏**过滤的词表模式，以及 Android 原生安装包。
 
 - **桌面版**：原生 ES Modules + CSS + Canvas + IndexedDB，零运行时依赖；`node server.mjs` 即可使用。
 - **Android 版**：Java + WebView 壳工程，内置本机回环 HTTP 服务与原生桥，适配 SAF 文件夹、安全区、竖屏 / 横屏与大平板。
-- **当前版本**：v1.6.0（APK `versionCode 7`）
+- **当前版本**：v1.7.0（APK `versionCode 8`）
 
 ![首页](docs/screenshots/landing.png)
 
@@ -15,9 +15,9 @@
 ### 本地视频与字幕
 
 - 浏览器能解码的视频（MP4 / WebM / MOV 等）与 Android SAF 文件夹里的视频；打开后可播放、暂停、逐帧、±5 秒、倍速、全屏 / 原生沉浸。
-- **外挂字幕**：`SRT / VTT`，桌面可随视频一起选择，Android 扫描视频文件夹时自动匹配同名 `.srt`（优先）/ `.vtt`。
+- **外挂字幕**：`SRT / VTT`。桌面可随视频一起选择（多选全部生效）、拖入，或点「**打开视频文件夹**」自动读取视频所在文件夹里的全部 `.srt` / `.vtt`；Android 扫描视频文件夹时按目录收集每个视频所在文件夹的全部字幕，打开视频时通过原生桥读取并全部加入「字幕来源」选项。排序：同名 `.srt` 优先 → 同名 `.vtt` → 同系列前缀（`视频名.xx.srt` 等）→ 其它字幕（`.srt` 先于 `.vtt`），默认选中第一项，其余可在台词面板顶部「字幕来源」下拉随时切换；切换后画面字幕、台词列表、搜索、偏移与 AI 引用的当前字幕同步更新。
 - **内封字幕**：纯 JS 解封器支持 MKV / WebM（EBML）与 MP4 / MOV（ISO BMFF）里的文本轨（SRT / ASS / WebVTT / mov_text），以及 **PGS 图形字幕轨**——PGS 由内置解码器直接解码并按视频显示区域叠加渲染，不依赖系统播放器字幕能力，AI 解析截帧时也会把当前 PGS 合成进截图。
-- 台词面板支持当前句高亮、列表跳转、时间轴标记、字幕偏移校准与字幕来源切换。
+- 台词面板支持当前句高亮、列表跳转、时间轴标记、字幕偏移校准与字幕来源切换（外挂多字幕 + 内封多轨共存）。
 
 ### AI 帧解析
 
@@ -74,7 +74,7 @@ cherish,/ˈtʃerɪʃ/,珍惜；珍爱,动词,四级核心
 
 ### Android 版
 
-- 首次启动优先让你选择**视频文件夹**与**笔记文件夹**（SAF），自动扫描视频与同名 SRT / VTT 字幕；打开带内封字幕轨的视频时自动探测并载入首选轨。
+- 首次启动优先让你选择**视频文件夹**与**笔记文件夹**（SAF），自动扫描视频并按目录收集同文件夹的字幕（`.srt` / `.vtt`）；打开视频时自动读取该文件所在文件夹的全部字幕加入「字幕来源」选项，默认同名 `.srt` 优先；打开带内封字幕轨的视频时自动探测并载入首选轨。视频库摘要会显示「字幕 主字幕 等 N 条」。
 - 所有页面与弹窗使用安全区变量，适配刘海、圆角与手势导航；竖屏播放器在上、学习面板在下，横屏左播放器 / 右学习面板；对 12.7:9 大平板（如 OPPO Pad 4 Pro）触控热区 42–46px 并支持竖屏上下布局。
 - 原生桥提供原生 HTTP 请求（不发往其它地方）、文件夹读写、沉浸模式、浅色 / 深色系统栏，以及笔记 Markdown / 原声 WAV 旁路文件同步。
 
@@ -104,6 +104,10 @@ cherish,/ˈtʃerɪʃ/,珍惜；珍爱,动词,四级核心
 | --- | --- |
 | ![无字幕原声选区](docs/screenshots/audio-no-subtitle-panel.png) | ![平板横屏](docs/screenshots/tablet-landscape.png) |
 
+| 打开视频文件夹 · 自动读取全部字幕 | 字幕来源切换（外挂多字幕 + 内封轨） |
+| --- | --- |
+| ![首页 · 打开视频文件夹](docs/screenshots/landing.png) | ![视频文件夹字幕来源](docs/screenshots/folder-subtitles.png) |
+
 更多截图（测试运行时生成）位于 `tests/screenshots/`，完整说明见 [docs/](docs/)。
 
 ## 快速开始
@@ -119,12 +123,12 @@ node server.mjs
 # 打开终端提示的地址，默认 http://localhost:5173 （可用 PORT 环境变量改端口）
 ```
 
-打开首页后点「打开本地视频」或「播放示例片段」；点右上角「模型设置」配置你的模型档案（厂商、Base URL、API Key、模型名），保存后即可按 `A` 或「AI 解析本帧」。
+打开首页后点「打开本地视频」或「播放示例片段」；想把视频所在文件夹里的多份字幕（如 `demo.srt`、`demo.en.srt`、`other.vtt`）一起读入，点「**打开视频文件夹**」。再点右上角「模型设置」配置你的模型档案（厂商、Base URL、API Key、模型名），保存后即可按 `A` 或「AI 解析本帧」。
 
 ### Android 版
 
-- 直接安装：下载仓库里的 [`release/FrameLingo-v1.6.0.apk`](release/FrameLingo-v1.6.0.apk) 拷到手机安装（需在系统中允许安装未知来源应用）。应用 ID `com.framelingo.app`，最低 Android 8.0（API 26），目标与编译 SDK 36。APK 为 debug 签名，适合直接安装体验；正式分发请用 Android Studio 生成签名 release 包。
-- 校验：`release/SHA256SUMS.txt`（SHA-256 `113f7e37e37447f0f2321af8469340d7d613220b9605d733b139e8cbac5820fb`，7,004,069 字节）。
+- 直接安装：下载仓库里的 [`release/FrameLingo-v1.7.0.apk`](release/FrameLingo-v1.7.0.apk) 拷到手机安装（需在系统中允许安装未知来源应用）。应用 ID `com.framelingo.app`，最低 Android 8.0（API 26），目标与编译 SDK 36。APK 为 debug 签名，适合直接安装体验；正式分发请用 Android Studio 生成签名 release 包。
+- 校验：`release/SHA256SUMS.txt`（SHA-256 `0b4e1f67e7e14028d4a9b82d9d83fdaee01e5a91cd56c7b69154187b4c2237f1`，7,007,961 字节）。
 - 从源码构建：
 
 ```powershell
@@ -139,7 +143,7 @@ cd android
 
 ## 使用说明
 
-1. **打开视频 / 字幕**：桌面选择本地视频（可同时选中 SRT / VTT）；Android 在首页选视频文件夹后自动扫描；带内封字幕轨的视频自动载入首选轨，可在「字幕来源」切换。
+1. **打开视频 / 字幕**：桌面选择本地视频（可同时选中多个 SRT / VTT），或点「**打开视频文件夹**」自动读取视频所在文件夹里的全部 `.srt` / `.vtt` 并加入「字幕来源」；Android 在首页选视频文件夹后自动扫描，打开视频时同样自动带出该文件夹里的全部字幕。带内封字幕轨的视频自动载入首选轨，可在台词面板顶部「字幕来源」切换全部外挂 / 内封字幕。
 2. **停在想理解的那一帧**：时间轴、`, .` 逐帧、`−5s / +5s` 或台词跳转。
 3. **AI 解析**：按 `A` 或「AI 解析本帧」；等待时可取消。模型未按 JSON 回复时仍可回退原文并生成笔记。
 4. **生成与批注笔记**：点「生成笔记」进入编辑器，改标题 / 标签 / 正文，在截图上画笔、荧光笔、橡皮擦，添加文字批注，`Ctrl+S` 保存；支持「回到视频」、「导出」Markdown 与 JSON 备份。
@@ -189,7 +193,7 @@ FrameLingo/
 │  ├─ favicon.svg
 │  ├─ demo/                     示例视频 demo.webm（约 12 秒）与 4 句中文字幕
 │  └─ js/
-│     ├─ app.js                 主控制器、状态、设置草稿、档案、词表模式与原声条 / 截取面板
+│     ├─ app.js                 主控制器、状态、设置草稿、档案、词表模式、原声条 / 截取面板、本地文件夹与多外挂字幕来源
 │     ├─ ai.js                  厂商预设、模型档案、全局偏好、提示词与两套 HTTP 调用、speakText
 │     ├─ study-modes.js         学习模式与提示词、内置词表 / 自定义词库命中合并
 │     ├─ exam-wordlists.js      内置考级词表（日语 N2、英语四六级）
@@ -201,7 +205,7 @@ FrameLingo/
 │     ├─ player.js              播放器、逐帧、截图、字幕叠加、全屏 / 沉浸
 │     ├─ embedded-subs.js       内封字幕解封器（MKV / WebM / MP4 / MOV 文本 + PGS）
 │     ├─ pgs.js / pgs-overlay.js PGS 图形字幕解码与画布叠加
-│     ├─ bridge.js              Android 原生桥封装
+│     ├─ bridge.js              Android 原生桥封装（含读取视频文件夹全部字幕）
 │     ├─ subtitles.js           SRT / VTT 解析、cue 查找与偏移
 │     ├─ db.js                  IndexedDB（notes / kv / lexicons）
 │     └─ util.js                图标、toast、确认框、下载、格式工具
@@ -227,13 +231,13 @@ npm test
 
 | 套件 | 步数 | 覆盖 |
 | --- | --- | --- |
-| `tests/smoke.mjs` | 18 | 桌面端全流程：设置 / DeepSeek / 解析 / 笔记 / 批注 / 导入导出 / 本地视频与字幕 / 错误处理 |
+| `tests/smoke.mjs` | 18 | 桌面端全流程：设置 / DeepSeek / 解析 / 笔记 / 批注 / 导入导出 / 本地视频与字幕 / 打开视频文件夹读取同文件夹全部字幕并切换 / 错误处理 |
 | `tests/study-modes.mjs` | 12 | 学习模式、OpenCode Go、省 Token 与回退 |
 | `tests/profiles.mjs` | 9 | 多模型档案存取、草稿不落盘、快速切换、缓存签名 |
 | `tests/lexicons.mjs` | 7 | 自定义词库解析、IndexedDB v1→v2 升级、CSV 格式提示、模板导入、绑定、屏蔽内置 |
 | `tests/vocab.mjs` | 10 | 词表合并、选择栏过滤、搜索、知识库橙色命中、相关笔记、平板 / 手机适配 |
 | `tests/audio.mjs` | 8 | 原声模块纯函数、带音轨样本、原声循环、截取 + 自动纠错 + WAV、笔记播放 / 循环洗脑 |
-| `tests/native-sim.mjs` | 18 | 移动端 / 原生桥回归（假原生壳 + 真实 Chromium；含 M18 原声旁路同步） |
+| `tests/native-sim.mjs` | 18 | 移动端 / 原生桥回归（假原生壳 + 真实 Chromium；含同文件夹全部字幕读取与切换、M18 原声旁路同步） |
 | `tests/embedded-subs.mjs` | 15 | 内封字幕解封器单元 + Chromium 端到端 |
 | `tests/pgs.mjs` | 12 | PGS 解码器单元 + 叠加显示 / 截帧合成 / 平板触控 |
 
@@ -241,10 +245,10 @@ npm test
 
 ## 版本与文档
 
-- 当前版本：**v1.6.0**（`package.json`、`APP_VERSION`、Android `versionName '1.6.0'` / `versionCode 7`）
-- OpenCode Go 自有 User-Agent：`framelingo/1.6`（浏览器代理）与 `framelingo-android/1.6`（Android 原生桥）
-- APK：`release/FrameLingo-v1.6.0.apk`，7,004,069 字节，构建时间 2026-12-23 20:41:23，SHA-256 `113f7e37e37447f0f2321af8469340d7d613220b9605d733b139e8cbac5820fb`
-- 更新日志：[docs/CHANGELOG.md](docs/CHANGELOG.md)（v1.0 → v1.6）
+- 当前版本：**v1.7.0**（`package.json`、`APP_VERSION`、Android `versionName '1.7.0'` / `versionCode 8`）
+- OpenCode Go 自有 User-Agent：`framelingo/1.7`（浏览器代理）与 `framelingo-android/1.7`（Android 原生桥）
+- APK：`release/FrameLingo-v1.7.0.apk`，7,007,961 字节，构建时间 2026-12-25 09:47:24，SHA-256 `0b4e1f67e7e14028d4a9b82d9d83fdaee01e5a91cd56c7b69154187b4c2237f1`
+- 更新日志：[docs/CHANGELOG.md](docs/CHANGELOG.md)（v1.0 → v1.7）
 - 架构与数据说明：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - 测试说明：[docs/TESTING.md](docs/TESTING.md)
 - 交互与视觉设计：[docs/DESIGN.md](docs/DESIGN.md)
@@ -265,6 +269,7 @@ npm test
 - 原有 AI 解析结果与考级词卡上的小喇叭朗读按钮使用系统 `speechSynthesis`（是否支持取决于系统 TTS 引擎）；**角色原声截取、循环播放与「循环洗脑」完全不使用它**。
 - 应用没有后台播放、画中画或投屏；APK 为 debug 签名构建，正式分发请生成签名 release 包。
 - Android 文件夹选择受系统 `ACTION_OPEN_DOCUMENT_TREE` 限制，不能直接选内部存储根目录或 `Download` 根目录，请选择子文件夹；授权被回收或文件夹移动后需要重新选择。
+- 打开视频文件夹 / 扫描 Android 视频文件夹时，只收集**视频所在同一文件夹**的字幕，不跨目录混用；一个文件夹内有多个视频时，桌面先打开按路径排序的第一个（可回到首页选择其它视频或再次选择文件夹）；桌面对单个字幕限制 2MB，Android 每个文件夹最多读取 24 条、单条最多 384KB。
 
 ## 许可
 

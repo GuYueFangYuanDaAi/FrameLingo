@@ -117,6 +117,10 @@
               <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></svg>
               <span>打开本地视频</span>
             </button>
+            <button id="btn-open-folder" class="btn btn-ghost lg" type="button" title="选择视频所在文件夹，自动读取文件夹里的全部 SRT / VTT 字幕">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7A1.5 1.5 0 015 5.5h4.2l2 2.2H19a1.5 1.5 0 011.5 1.5V18a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 18V7z"/></svg>
+              <span>打开视频文件夹</span>
+            </button>
             <button id="btn-demo" class="btn btn-ghost lg" type="button">
               <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12 8 5.2z" fill="currentColor" stroke="none"/></svg>
               <span>播放示例片段</span>
@@ -885,6 +889,7 @@
 
 <!-- 隐藏文件选择器 -->
 <input id="input-video" type="file" accept="video/*,.mp4,.m4v,.webm,.mov,.mkv,.avi,.ts,.m2ts,.ogv,.flv" multiple hidden>
+<input id="input-video-folder" type="file" webkitdirectory multiple hidden>
 <input id="input-subs" type="file" accept=".srt,.vtt,text/vtt" hidden>
 <input id="input-lexicon-file" type="file" accept=".csv,.tsv,.txt,.json,text/csv,text/tab-separated-values,text/plain,application/json" hidden>
 

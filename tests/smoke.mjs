@@ -187,6 +187,8 @@ async function main() {
       // 精简后的引导：空闲态不再放大段说明文字
       assert.doesNotMatch(idle, /先连上你的 AI 老师/);
       assert.equal((await page.locator('.hero-sub, .hero-points, .steps, .landing-foot, .btn-note').count()), 0, '首页冗余引导文案已移除');
+      assert.match(await page.locator('#btn-open-video').innerText(), /打开本地视频/);
+      assert.match(await page.locator('#btn-open-folder').innerText(), /打开视频文件夹/);
       await shot('01-landing.png');
     });
 
@@ -892,6 +894,50 @@ async function main() {
       assert.match(await page.locator('#notes-list').innerText(), /当前视频还没有笔记/);
       await page.click('#notes-filter-current');
       assert.equal(await page.locator('#notes-list .note-card').count(), 1);
+
+      // 打开视频文件夹：自动读取文件夹里的全部 SRT / VTT 字幕并加入「字幕来源」选项（同名 demo.srt 仍为默认）
+      assert.equal(await page.locator('#input-video-folder').getAttribute('webkitdirectory'), '');
+      const folderDir = path.join(TMP_DIR, 'video-folder-with-subs');
+      fs.rmSync(folderDir, { recursive: true, force: true });
+      fs.mkdirSync(folderDir, { recursive: true });
+      fs.copyFileSync(DEMO_VIDEO, path.join(folderDir, 'demo.webm'));
+      fs.copyFileSync(DEMO_SRT, path.join(folderDir, 'demo.srt'));
+      fs.writeFileSync(path.join(folderDir, 'demo.en.srt'), '1\n00:00:00,500 --> 00:00:02,000\nHey, look. The sunset is so close.\n\n2\n00:00:02,100 --> 00:00:04,600\nCan we meet here again tomorrow?\n', 'utf8');
+      fs.writeFileSync(path.join(folderDir, 'other-notes.vtt'), 'WEBVTT\n\n00:00:00.500 --> 00:00:02.000\nAnother folder subtitle\n', 'utf8');
+      await page.setInputFiles('#input-video-folder', folderDir);
+      await waitState(() => {
+        const fl = window.__frameLingo;
+        return fl.state.video?.name === 'demo.webm' && fl.state.view === 'workspace'
+          && fl.state.externalSubs?.length === 3 && fl.state.cues.length === 4 && fl.state.subName === 'demo.srt';
+      }, 15000, 'folder video + all folder subtitles loaded');
+      const folderSubs = await page.evaluate(() => {
+        const fl = window.__frameLingo;
+        return {
+          names: fl.state.externalSubs.map((s) => s.name),
+          subName: fl.state.subName,
+          subKey: fl.state.video.key,
+          options: Array.from(document.querySelectorAll('#subs-source-select option')).map((o) => [o.value, o.textContent]),
+          selectValue: document.querySelector('#subs-source-select').value,
+        };
+      });
+      assert.deepEqual(folderSubs.names, ['demo.srt', 'demo.en.srt', 'other-notes.vtt'], '文件夹里的字幕按同名优先排序后全部读入');
+      assert.match(folderSubs.subKey, /^file:demo\.webm:/);
+      assert.equal(folderSubs.subName, 'demo.srt');
+      assert.deepEqual(folderSubs.options.map((o) => o[0]), ['external', 'external:1', 'external:2']);
+      assert.match(folderSubs.options[0][1], /外挂字幕：demo\.srt/);
+      assert.match(folderSubs.options[1][1], /外挂字幕：demo\.en\.srt/);
+      assert.match(folderSubs.options[2][1], /外挂字幕：other-notes\.vtt/);
+      assert.equal(folderSubs.selectValue, 'external');
+      await page.click('#tab-btn-subs');
+      await page.selectOption('#subs-source-select', 'external:1');
+      await waitState(() => { const fl = window.__frameLingo; return fl.state.externalSub?.name === 'demo.en.srt' && fl.state.cues.length === 2; }, 5000, 'folder en subtitle selected');
+      await page.evaluate(async () => { await window.__frameLingo.player.seekTo(0.7); });
+      await waitState(() => /Hey, look\. The sunset is so close\./.test(document.querySelector('#subtitle-overlay')?.innerText || ''), 3000, 'folder en subtitle overlay');
+      assert.match(await page.locator('#toasts').innerText(), /已切换到外挂字幕：demo\.en\.srt/);
+      await shot('14-folder-subtitles.png');
+      await page.selectOption('#subs-source-select', 'external');
+      await waitState(() => { const fl = window.__frameLingo; return fl.state.externalSub?.name === 'demo.srt' && fl.state.cues.length === 4; }, 5000, 'folder primary subtitle back');
+      assert.equal(await page.evaluate(() => document.querySelector('#subs-source-select').value), 'external');
     });
 
     // ============================================================

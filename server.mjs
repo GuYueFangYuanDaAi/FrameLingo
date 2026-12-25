@@ -138,7 +138,7 @@ async function callProvider(s, { system, user, image, timeoutMs = AI_TIMEOUT_MS,
   let rawText = '';
   let data = null;
   const go = isOpenCodeGo(s);
-  const goHeaders = go ? { 'x-opencode-session': s.sessionId, 'user-agent': 'framelingo/1.6' } : {};
+  const goHeaders = go ? { 'x-opencode-session': s.sessionId, 'user-agent': 'framelingo/1.7' } : {};
 
   if (s.protocol === 'anthropic') {
     const content = [];

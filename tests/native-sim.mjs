@@ -69,7 +69,10 @@ function fakeNativeInit({ srtText, analysis, examMocks }) {
   };
   window.__fakeNativeState = state;
   const emitLib = () => window.__frameLingoNativeLibrary && window.__frameLingoNativeLibrary(JSON.stringify(state.library));
-  const videos = () => [{ id: 'v1', name: 'demo.webm', size: 5823105, mime: 'video/webm', lastModified: 1700000000000, url: '/demo/demo.webm', subName: 'demo.srt', subText: srtText }];
+  const enSub = '1\n00:00:00,500 --> 00:00:02,000\nHey, look. The sunset is so close.\n\n2\n00:00:02,100 --> 00:00:04,600\nCan we meet here again tomorrow?\n';
+  const extraSub = 'WEBVTT\n\n00:00:00.500 --> 00:00:02.000\nAnother folder subtitle\n';
+  const folderSubs = [{ name: 'demo.srt', text: srtText }, { name: 'demo.en.srt', text: enSub }, { name: 'other.vtt', text: extraSub }];
+  const videos = () => [{ id: 'v1', name: 'demo.webm', size: 5823105, mime: 'video/webm', lastModified: 1700000000000, url: '/demo/demo.webm', subName: 'demo.srt', subText: srtText, subs: folderSubs.map((s) => s.name) }];
   const finishScan = () => {
     setTimeout(() => {
       state.library = { ...state.library, scanning: false, scannedAt: Date.now(), videos: videos() };
@@ -113,6 +116,10 @@ function fakeNativeInit({ srtText, analysis, examMocks }) {
       if (!state.library.hasNotesFolder) return JSON.stringify({ ok: false, code: 'no-folder', error: '还没有指定笔记文件夹' });
       state.notes[id] = { filename, markdown };
       return JSON.stringify({ ok: true, name: filename });
+    },
+    getVideoSubtitles: (id) => {
+      if (id !== 'v1') return JSON.stringify({ ok: false, error: '视频不存在' });
+      return JSON.stringify({ ok: true, subs: folderSubs });
     },
     // 原声旁路文件：base64 → 字节，按 <noteId>#aN 记录（与 LibraryStore.syncNoteAudio 对齐）
     syncNoteAudio: (key, filename, mime, base64) => {
@@ -279,6 +286,29 @@ async function main() {
       assert.equal(s.subName, 'demo.srt');
       assert.equal(s.paused, true, '从库打开视频默认暂停，便于选帧');
       assert.ok(s.recent.includes('saf:v1'));
+      // 自动读取视频所在文件夹里的全部字幕 → 加入「字幕来源」选项（同名 demo.srt 优先，其余依次列出）
+      const ext = await page.evaluate(() => {
+        const fl = window.__frameLingo;
+        const sel = document.querySelector('#subs-source-select');
+        return {
+          names: fl.state.externalSubs.map((x) => x.name),
+          options: Array.from(sel.options).map((o) => [o.value, o.textContent, o.disabled]),
+          selected: sel.value,
+          origin: fl.state.subOrigin,
+        };
+      });
+      assert.deepEqual(ext.names, ['demo.srt', 'demo.en.srt', 'other.vtt'], '文件夹里的字幕全部读入并按同名优先排序');
+      assert.deepEqual(ext.options.map((o) => o[0]), ['external', 'external:1', 'external:2']);
+      assert.match(ext.options[0][1], /外挂字幕：demo\.srt/);
+      assert.match(ext.options[1][1], /外挂字幕：demo\.en\.srt/);
+      assert.match(ext.options[2][1], /外挂字幕：other\.vtt/);
+      assert.equal(ext.selected, 'external');
+      assert.equal(ext.origin.kind, 'external');
+      // 切换到文件夹里的英文字幕，再切回默认字幕
+      await page.evaluate(() => { const s = document.querySelector('#subs-source-select'); s.value = 'external:1'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+      await waitState(() => { const fl = window.__frameLingo; return fl.state.externalSub?.name === 'demo.en.srt' && fl.state.cues.length === 2 && fl.state.subOrigin?.kind === 'external'; }, 3000, 'switch folder en subtitle');
+      await page.evaluate(() => { const s = document.querySelector('#subs-source-select'); s.value = 'external'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+      await waitState(() => { const fl = window.__frameLingo; return fl.state.externalSub?.name === 'demo.srt' && fl.state.cues.length === 4; }, 3000, 'switch back primary subtitle');
       // 竖屏布局（方案 A）：视频占满宽度在上；面板从下方可拖拽（把手）；液态玻璃 Dock 悬浮在底部，解析球居中
       assert.equal(await page.locator('.ctrl-center').isVisible(), false, '窄屏隐藏音量条（使用设备音量键）');
       assert.equal(await page.locator('.study-tabs').isVisible(), false, '竖屏不再使用顶部三段页签，改由 Dock 承担');
@@ -914,7 +944,7 @@ async function main() {
       assert.equal(testReq.method, 'POST');
       assert.equal(testReq.headers.authorization, 'Bearer oc_sk_native_go');
       assert.match(testReq.headers['x-opencode-session'], /^ses_[a-f0-9]{32}$/, '原生路径带设备会话 ID');
-      assert.equal(testReq.headers['user-agent'], 'framelingo-android/1.6', '原生路径使用自有 UA');
+      assert.equal(testReq.headers['user-agent'], 'framelingo-android/1.7', '原生路径使用自有 UA');
       assert.equal(testReq.body.max_tokens, 32);
       assert.equal(testReq.body.reasoning_effort, 'none');
       assert.equal('thinking' in testReq.body, false, '不向 OpenCode Go 发送 DeepSeek 专用的 thinking');
@@ -930,7 +960,7 @@ async function main() {
       assert.equal(req.url, 'https://opencode.ai/inference/go/openai/v1/chat/completions');
       assert.equal(req.headers.authorization, 'Bearer oc_sk_native_go');
       assert.equal(req.headers['x-opencode-session'], sid, '同一设备会话 ID 稳定');
-      assert.equal(req.headers['user-agent'], 'framelingo-android/1.6');
+      assert.equal(req.headers['user-agent'], 'framelingo-android/1.7');
       assert.equal(req.body.model, 'hy4-flash');
       assert.equal(req.body.max_tokens, 3600, '考级模式 3600 上限经原生桥传给 OpenCode Go');
       assert.equal(req.body.reasoning_effort, 'none');
@@ -1014,7 +1044,7 @@ async function main() {
       assert.ok(sys.includes('【输入方式：纯文字，未上传截图】'));
       assert.ok(!JSON.stringify(req.body).includes('image_url'), '请求体里完全没有图片');
       assert.equal(req.body.max_tokens, 2600);
-      assert.equal(req.headers['user-agent'], 'framelingo-android/1.6');
+      assert.equal(req.headers['user-agent'], 'framelingo-android/1.7');
       assert.equal(await p8.evaluate(() => window.__frameLingo.state.ai.inputMode), 'text');
       assert.equal(await p8.locator('#ai-panel .fm-send').innerText(), '仅文字 · 未上传截图');
       assert.deepEqual(await localDims(), { w: 1280, h: 720 }, '本地截图仍为标准 1280×720');

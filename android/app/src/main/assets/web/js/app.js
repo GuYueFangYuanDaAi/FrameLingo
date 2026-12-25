@@ -17,7 +17,7 @@ import { Player } from './player.js';
 import { NotesController } from './notes.js';
 import {
   isNative, getNativeLibrary, chooseVideoFolder, rescanVideoFolder, chooseNotesFolder,
-  installNativeCallbacks,
+  fetchVideoSubtitles, installNativeCallbacks,
 } from './bridge.js';
 import {
   createFileSource, createUrlSource, probeSubtitleTracks, extractAllSubtitles, rankPreferredTracks,
@@ -38,7 +38,7 @@ import {
   clampAudioRange, captureVideoAudio, isAudioCaptureSupported, sanitizeAudioClips,
 } from './audio-clip.js';
 
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 const LS_RECENT = 'fl.recent.v1';
 const LS_LEXICON_PREFS = 'fl.lexiconPrefs.v1';
 const LS_AUDIO_PREFS = 'fl.audioPrefs.v1';
@@ -82,7 +82,9 @@ const state = {
   prevFocus: null,
   safCache: new Map(), // key -> 原生视频条目（用于本次会话内从「最近观看」重开）
   mediaSource: null, // 当前视频的字节来源：{ kind:'file', file } 或 { kind:'url', url, size }
-  externalSub: null, // 当前外挂 / 示例字幕：{ text, name }
+  externalSub: null, // 当前激活的外挂 / 示例字幕：{ text, name }
+  externalSubs: [], // 当前视频可用的全部外挂字幕（选中的文件 / 视频文件夹里的字幕）：[{ text, name }]
+  externalSubIndex: -1, // 当前激活的外挂字幕在 externalSubs 里的下标
   subOrigin: null, // 当前字幕来源：{ kind:'external' } 或 { kind:'embedded', trackKey, bitmap? }
   bitmapSub: null, // 当前激活的位图字幕（PGS）：{ trackKey, label, count, width, height }
   embedded: {
@@ -307,7 +309,9 @@ function renderNativeLibrary() {
     const ratio = dur > 0 ? clamp(time / dur, 0, 1) : 0;
     const ext = (getExt(v.name) || 'video').toUpperCase().slice(0, 4);
     const size = formatBytes(v.size);
-    const meta = [size, v.subName ? `字幕 ${v.subName}` : '', ratio > 0.01 ? `上次看到 ${formatTime(time)}` : ''].filter(Boolean).join(' · ');
+    const subCount = Array.isArray(v.subs) ? v.subs.length : 0;
+    const subMeta = subCount > 1 ? `字幕 ${v.subName || v.subs[0]} 等 ${subCount} 条` : (v.subName ? `字幕 ${v.subName}` : '');
+    const meta = [size, subMeta, ratio > 0.01 ? `上次看到 ${formatTime(time)}` : ''].filter(Boolean).join(' · ');
     return `<button class="lib-video" type="button" data-lib-video="${esc(v.id)}" title="播放：${esc(v.name)}">
       <span class="lib-video-badge" aria-hidden="true">${esc(ext)}</span>
       <span class="lib-video-info">
@@ -378,9 +382,12 @@ async function openLibraryVideo(id, { autoplay = false } = {}) {
   const key = `saf:${item.id}`;
   state.safCache.set(key, item);
   const seq = ++loadSeq;
-  const subtitle = item.subName && item.subText ? { text: item.subText, name: item.subName } : null;
+  let subtitleItems = [];
+  const nativeSubs = fetchVideoSubtitles(item.id);
+  if (Array.isArray(nativeSubs) && nativeSubs.length) subtitleItems = nativeSubs;
+  else if (item.subName && item.subText) subtitleItems = [{ name: item.subName, text: item.subText }];
   await startVideo({
-    seq, key, name: item.name, url: item.url, revokeUrl: false, isDemo: false, autoplay, subtitle,
+    seq, key, name: item.name, url: item.url, revokeUrl: false, isDemo: false, autoplay, subtitles: subtitleItems,
     source: { kind: 'url', url: item.url, size: Number(item.size) || 0 },
   });
 }
@@ -418,14 +425,17 @@ function updateOpenButtons() {
   const topLabel = $('#btn-open-video-top-label');
   const heroLabel = $('#btn-open-video span');
   const dz = $('#dropzone');
+  const folderBtn = $('#btn-open-folder');
   if (state.native.enabled) {
     if (topLabel) topLabel.textContent = state.view === 'workspace' ? '视频库' : '选择文件夹';
     if (heroLabel) heroLabel.textContent = '选择视频文件夹';
     if (dz) dz.hidden = true;
+    if (folderBtn) folderBtn.hidden = true;
   } else {
     if (topLabel) topLabel.textContent = state.view === 'workspace' ? '更换视频' : '打开视频';
     if (heroLabel) heroLabel.textContent = '打开本地视频';
     if (dz) dz.hidden = false;
+    if (folderBtn) folderBtn.hidden = false;
   }
 }
 
@@ -2436,6 +2446,8 @@ function clearSubtitles() {
   state.subQuery = '';
   state.activeCueIndex = -1;
   state.externalSub = null;
+  state.externalSubs = [];
+  state.externalSubIndex = -1;
   state.subOrigin = null;
   const s = $('#subs-search');
   if (s) s.value = '';
@@ -2500,10 +2512,22 @@ function applySubtitleText(text, name, { silent = false, origin = null } = {}) {
     : { kind: 'external' };
   state.subOrigin = org;
   if (org.kind === 'external') {
-    state.externalSub = { text, name: label };
+    let idx = Number.isInteger(origin?.externalIndex) ? origin.externalIndex : -1;
+    if (idx < 0 || idx >= state.externalSubs.length || !state.externalSubs[idx] || state.externalSubs[idx].name !== label) {
+      idx = state.externalSubs.findIndex((s) => s && s.name === label && s.text === text);
+    }
+    if (idx < 0) {
+      state.externalSubs.push({ name: label, text });
+      idx = state.externalSubs.length - 1;
+    } else {
+      state.externalSubs[idx] = { name: label, text };
+    }
+    state.externalSub = { name: label, text };
+    state.externalSubIndex = idx;
     state.embedded.trackKey = '';
   } else {
     state.embedded.trackKey = org.trackKey;
+    state.externalSubIndex = -1;
   }
   const search = $('#subs-search');
   if (search) search.value = '';
@@ -2520,14 +2544,25 @@ async function applySubtitleFile(file) {
     toast('字幕只支持 .srt 或 .vtt 文件', { type: 'warn' });
     return false;
   }
-  try {
-    const text = await file.text();
-    cancelEmbeddedExtraction();
-    return applySubtitleText(text, file.name);
-  } catch (err) {
-    toast(`读取字幕失败：${err.message}`, { type: 'error' });
-    return false;
+  return applySubtitleFiles([file]);
+}
+
+/** 把选中的外挂字幕文件加入当前视频的「字幕来源」候选，并应用排序最靠前的一份。 */
+async function applySubtitleFiles(files) {
+  const list = await readSubtitleFiles(state.video?.name || '', files);
+  if (!list.length) return false;
+  const targets = [];
+  for (const item of list) {
+    let idx = state.externalSubs.findIndex((s) => s && s.name === item.name);
+    if (idx >= 0) state.externalSubs[idx] = { name: item.name, text: item.text };
+    else { state.externalSubs.push({ name: item.name, text: item.text }); idx = state.externalSubs.length - 1; }
+    targets.push({ idx, item });
   }
+  cancelEmbeddedExtraction();
+  for (const { idx, item } of targets) {
+    if (applySubtitleText(item.text, item.name, { origin: { kind: 'external', externalIndex: idx } })) return true;
+  }
+  return false;
 }
 
 // ============================================================
@@ -2605,13 +2640,19 @@ function renderSubtitleSources() {
   const row = $('#subs-source-row');
   const select = $('#subs-source-select');
   if (row && select) {
-    const hasOptions = emb.tracks.length > 0 || Boolean(state.externalSub);
+    const extList = state.externalSubs.length
+      ? state.externalSubs
+      : (state.externalSub ? [state.externalSub] : []);
+    const hasOptions = emb.tracks.length > 0 || extList.length > 0;
     const hasContent = state.cues.length > 0 || Boolean(state.bitmapSub);
     const show = hasOptions && hasContent;
     row.hidden = !show;
     if (show) {
       const opts = [];
-      if (state.externalSub) opts.push(`<option value="external">外挂字幕：${esc(state.externalSub.name || '字幕文件')}</option>`);
+      extList.forEach((sub, i) => {
+        const val = i === 0 ? 'external' : `external:${i}`;
+        opts.push(`<option value="${val}">外挂字幕：${esc(sub.name || '字幕文件')}</option>`);
+      });
       for (const t of emb.tracks) {
         const suffix = t.supported ? '' : '（暂不支持）';
         opts.push(`<option value="embedded:${esc(t.key)}"${t.supported ? '' : ' disabled'}>内封：${esc(t.label)}${suffix}</option>`);
@@ -2620,7 +2661,14 @@ function renderSubtitleSources() {
       if (select.dataset.html !== html) { select.innerHTML = html; select.dataset.html = html; }
       let value = '';
       if (state.subOrigin?.kind === 'embedded') value = `embedded:${state.subOrigin.trackKey}`;
-      else if (state.subOrigin?.kind === 'external') value = 'external';
+      else if (state.subOrigin?.kind === 'external') {
+        let idx = state.externalSubIndex;
+        if (!(idx >= 0 && idx < extList.length)) {
+          idx = extList.findIndex((s) => s && state.externalSub && s.name === state.externalSub.name);
+        }
+        if (idx < 0) idx = 0;
+        value = idx === 0 ? 'external' : `external:${idx}`;
+      }
       const found = value && Array.from(select.options).some((o) => o.value === value && !o.disabled);
       if (found) select.value = value;
       else select.selectedIndex = -1;
@@ -2945,30 +2993,89 @@ function seekToNoteTime(time) {
 // ============================================================
 // 打开视频 / 示例 / 文件选择 / 拖拽
 // ============================================================
+const MAX_LOCAL_SUB_BYTES = 2 * 1024 * 1024;
+
+function fileFolderPath(file) {
+  const rel = String(file?.webkitRelativePath || '');
+  const i = rel.lastIndexOf('/');
+  return i >= 0 ? rel.slice(0, i) : '';
+}
+
+/** 字幕优先级：与视频同名（srt 优先）→ 以「视频名.」/「视频名_」等开头的同系列字幕 → 其它字幕（srt 优先）。 */
+function subtitlePriority(videoName, subName) {
+  const stem = baseName(String(videoName || '')).toLowerCase();
+  const name = String(subName || '').toLowerCase();
+  const base = baseName(name);
+  let group = 2;
+  if (stem && base === stem) group = 0;
+  else if (stem && (name.startsWith(`${stem}.`) || name.startsWith(`${stem}_`) || name.startsWith(`${stem}-`) || name.startsWith(`${stem} `))) group = 1;
+  return group * 2 + (getExt(name) === 'srt' ? 0 : 1);
+}
+
+function compareSubtitleNames(videoName, a, b) {
+  const d = subtitlePriority(videoName, a) - subtitlePriority(videoName, b);
+  if (d !== 0) return d;
+  return String(a).localeCompare(String(b), 'zh-CN', { numeric: true, sensitivity: 'base' });
+}
+
+function sortSubtitleFiles(videoName, files) {
+  return (Array.isArray(files) ? files : [])
+    .filter((f) => f && isSubtitleFile(f) && f.name)
+    .slice()
+    .sort((a, b) => compareSubtitleNames(videoName, a.name, b.name));
+}
+
+/** 读取一组本地字幕文件（按同名优先排序）；跳过超过 2MB / 空 / 读取失败的文件。 */
+async function readSubtitleFiles(videoName, files) {
+  const out = [];
+  const seen = new Set();
+  for (const f of sortSubtitleFiles(videoName, files)) {
+    if (seen.has(f.name)) continue;
+    seen.add(f.name);
+    if (Number(f.size) > MAX_LOCAL_SUB_BYTES) {
+      toast(`字幕「${f.name}」超过 2MB，已跳过`, { type: 'info', duration: 3000 });
+      continue;
+    }
+    try {
+      const text = await f.text();
+      if (text && text.trim()) out.push({ name: f.name, text });
+    } catch {
+      toast(`读取字幕「${f.name}」失败，已跳过`, { type: 'warn' });
+    }
+  }
+  return out;
+}
+
 function pickVideoFiles() {
   const input = $('#input-video');
   if (input) { input.value = ''; input.click(); }
 }
 
-function handleFileList(files) {
+function pickVideoFolder() {
+  const input = $('#input-video-folder');
+  if (input) { input.value = ''; input.click(); }
+}
+
+function handleFileList(files, { fromFolder = false } = {}) {
   const arr = Array.from(files || []);
   if (!arr.length) return;
-  const videos = arr.filter(isVideoFile);
-  const subs = arr.filter(isSubtitleFile);
+  let videos = arr.filter(isVideoFile);
+  let subs = arr.filter(isSubtitleFile);
   if (!videos.length) {
-    if (subs.length && state.video) { applySubtitleFile(subs[0]); return; }
+    if (subs.length && state.video) { applySubtitleFiles(subs); return; }
     if (subs.length) { toast('请把视频和字幕一起选中，或先打开视频再载入字幕', { type: 'warn' }); return; }
-    toast('没有找到可播放的视频文件（支持 MP4 / WebM / MOV / MKV 等）', { type: 'warn' });
+    toast(fromFolder ? '选择的文件夹里没有找到可播放的视频文件（支持 MP4 / WebM / MOV / MKV 等）' : '没有找到可播放的视频文件（支持 MP4 / WebM / MOV / MKV 等）', { type: 'warn' });
     return;
+  }
+  if (fromFolder) {
+    // 选择文件夹：按路径取第一个视频，并自动读取「这个视频所在文件夹」里的全部 SRT / VTT 字幕
+    videos = videos.slice().sort((a, b) => String(a.webkitRelativePath || a.name).localeCompare(String(b.webkitRelativePath || b.name), 'zh-CN', { numeric: true, sensitivity: 'base' }));
+    const dir = fileFolderPath(videos[0]);
+    subs = subs.filter((s) => fileFolderPath(s) === dir);
   }
   if (videos.length > 1) toast('一次播放一个视频，已选择列表里的第一个', { type: 'info' });
   const video = videos[0];
-  let sub = null;
-  if (subs.length) {
-    const stem = baseName(video.name).toLowerCase();
-    sub = subs.find((s) => baseName(s.name).toLowerCase() === stem) || subs[0];
-  }
-  openLocalFile(video, { subtitleFile: sub });
+  openLocalFile(video, { subtitleFiles: subs });
 }
 
 function handleDroppedFiles(files) {
@@ -2977,24 +3084,18 @@ function handleDroppedFiles(files) {
   const videos = arr.filter(isVideoFile);
   const subs = arr.filter(isSubtitleFile);
   if (videos.length) {
-    const video = videos[0];
-    let sub = null;
-    if (subs.length) {
-      const stem = baseName(video.name).toLowerCase();
-      sub = subs.find((s) => baseName(s.name).toLowerCase() === stem) || subs[0];
-    }
-    openLocalFile(video, { subtitleFile: sub });
+    openLocalFile(videos[0], { subtitleFiles: subs });
     return;
   }
   if (subs.length) {
-    if (state.video) applySubtitleFile(subs[0]);
+    if (state.video) applySubtitleFiles(subs);
     else toast('请把视频和字幕一起拖进来，或先打开视频再拖入字幕', { type: 'info' });
     return;
   }
   toast('拖入的文件里没有可播放的视频或 SRT / VTT 字幕', { type: 'warn' });
 }
 
-async function openLocalFile(file, { subtitleFile = null, autoplay = false } = {}) {
+async function openLocalFile(file, { subtitleFiles = [], autoplay = false } = {}) {
   if (!file) return;
   if (!isVideoFile(file)) {
     toast('这个文件看起来不是视频格式（支持 MP4 / WebM / MOV / MKV 等）', { type: 'warn' });
@@ -3005,14 +3106,10 @@ async function openLocalFile(file, { subtitleFile = null, autoplay = false } = {
   let url;
   try { url = URL.createObjectURL(file); } catch (err) { toast(`无法读取视频文件：${err.message}`, { type: 'error' }); return; }
   const seq = ++loadSeq;
-  let srt = null;
-  if (subtitleFile) {
-    try { srt = { text: await subtitleFile.text(), name: subtitleFile.name }; }
-    catch { toast(`读取字幕「${subtitleFile.name}」失败，将只用视频播放`, { type: 'warn' }); }
-  }
+  const subtitles = await readSubtitleFiles(file.name, subtitleFiles);
   if (seq !== loadSeq) { try { URL.revokeObjectURL(url); } catch { /* noop */ } return; }
   await startVideo({
-    seq, key, name: file.name, url, revokeUrl: true, isDemo: false, autoplay, subtitle: srt,
+    seq, key, name: file.name, url, revokeUrl: true, isDemo: false, autoplay, subtitles,
     source: { kind: 'file', file },
   });
 }
@@ -3028,10 +3125,10 @@ async function openDemo({ autoplay = true } = {}) {
     }
   } catch { /* 没有示例字幕也能播放 */ }
   if (seq !== loadSeq) return;
-  await startVideo({ seq, key: DEMO_KEY, name: DEMO_NAME, url: 'demo/demo.webm', revokeUrl: false, isDemo: true, autoplay, subtitle: srt, source: null });
+  await startVideo({ seq, key: DEMO_KEY, name: DEMO_NAME, url: 'demo/demo.webm', revokeUrl: false, isDemo: true, autoplay, subtitles: srt ? [srt] : [], source: null });
 }
 
-async function startVideo({ seq, key, name, url, revokeUrl, isDemo, autoplay, subtitle, source = null }) {
+async function startVideo({ seq, key, name, url, revokeUrl, isDemo, autoplay, subtitle = null, subtitles = null, source = null }) {
   if (state.video && state.duration) saveCurrentProgressNow();
   player.pause();
   cancelAnalysis({ silent: true });
@@ -3044,6 +3141,11 @@ async function startVideo({ seq, key, name, url, revokeUrl, isDemo, autoplay, su
   state.lastProgressAt = 0;
   clearSubtitles();
   resetEmbeddedState();
+  const subList = (Array.isArray(subtitles) ? subtitles : (subtitle && subtitle.text ? [subtitle] : []))
+    .filter((s) => s && typeof s.text === 'string' && s.text.trim() && typeof s.name === 'string')
+    .map((s) => ({ name: s.name, text: s.text }));
+  subList.sort((a, b) => compareSubtitleNames(name, a.name, b.name));
+  state.externalSubs = subList;
   $('#vt-file').textContent = name;
   $('#vt-pos').textContent = '';
   showWorkspace();
@@ -3069,9 +3171,10 @@ async function startVideo({ seq, key, name, url, revokeUrl, isDemo, autoplay, su
   if (seq !== loadSeq) return;
   state.duration = info.duration || player.duration || 0;
 
-  if (subtitle && subtitle.text) {
+  if (state.externalSubs.length) {
     if (seq !== loadSeq) return;
-    applySubtitleText(subtitle.text, subtitle.name, { silent: true });
+    const first = state.externalSubs[0];
+    applySubtitleText(first.text, first.name, { silent: true, origin: { kind: 'external', externalIndex: 0 } });
   }
 
   // 竖屏（Dock 布局）：有字幕时默认把台词列表放进抽屉面板（像 A 稿的「观看 · 台词」默认态），没有字幕时才停在 AI 解析
@@ -3740,6 +3843,12 @@ function bindEvents() {
     ev.target.value = '';
     handleFileList(files);
   });
+  $('#btn-open-folder')?.addEventListener('click', pickVideoFolder);
+  $('#input-video-folder')?.addEventListener('change', (ev) => {
+    const files = Array.from(ev.target.files || []);
+    ev.target.value = '';
+    handleFileList(files, { fromFolder: true });
+  });
   $('#input-subs')?.addEventListener('change', async (ev) => {
     const file = ev.target.files?.[0];
     ev.target.value = '';
@@ -3789,11 +3898,14 @@ function bindEvents() {
   $('#btn-change-subs')?.addEventListener('click', () => { const i = $('#input-subs'); if (i) { i.value = ''; i.click(); } });
   $('#subs-source-select')?.addEventListener('change', (ev) => {
     const val = String(ev.target.value || '');
-    if (val === 'external') {
-      if (!state.externalSub) return;
+    if (val === 'external' || val.startsWith('external:')) {
+      const idx = val === 'external' ? 0 : Number(val.slice('external:'.length));
+      const list = state.externalSubs.length ? state.externalSubs : (state.externalSub ? [state.externalSub] : []);
+      const sub = list[idx];
+      if (!sub) return;
       cancelEmbeddedExtraction();
-      if (applySubtitleText(state.externalSub.text, state.externalSub.name, { silent: true, origin: { kind: 'external' } })) {
-        toast(`已切换到外挂字幕：${state.externalSub.name}`, { type: 'info', duration: 2400 });
+      if (applySubtitleText(sub.text, sub.name, { silent: true, origin: { kind: 'external', externalIndex: idx } })) {
+        toast(`已切换到外挂字幕：${sub.name}`, { type: 'info', duration: 2400 });
       }
     } else if (val.startsWith('embedded:')) {
       selectEmbeddedTrack(val.slice('embedded:'.length));

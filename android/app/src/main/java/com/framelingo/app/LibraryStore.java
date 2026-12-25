@@ -47,6 +47,7 @@ public class LibraryStore {
 
     private static final int MAX_DEPTH = 5;
     private static final int MAX_SUBTITLE_BYTES = 384 * 1024;
+    private static final int MAX_FOLDER_SUBS = 24;
 
     public static final Set<String> VIDEO_EXTS = new HashSet<>(Arrays.asList(
             "mp4", "m4v", "webm", "mov", "mkv", "avi", "ogv", "ogg", "ts", "m2ts", "flv", "3gp", "mpg", "mpeg"));
@@ -63,6 +64,12 @@ public class LibraryStore {
         public long lastModified;
         public String subName;
         public String subText;
+        public List<SubtitleInfo> subtitles = new ArrayList<>();
+    }
+
+    public static class SubtitleInfo {
+        public String name;
+        public String uri;
     }
 
     private static class DocEntry {
@@ -72,6 +79,7 @@ public class LibraryStore {
         String uri;
         long size;
         long lastModified;
+        String folder;
     }
 
     private final Context ctx;
@@ -204,6 +212,14 @@ public class LibraryStore {
                     collect(tree, rootId, 0, videos, subs);
                     Collections.sort(videos, (a, b) -> a.name.compareToIgnoreCase(b.name));
                     Collections.sort(subs, (a, b) -> a.name.compareToIgnoreCase(b.name));
+                    // 按视频所在文件夹分组字幕：打开视频时自动把同一文件夹里的全部字幕加入字幕选择
+                    Map<String, List<DocEntry>> subsByFolder = new HashMap<>();
+                    for (DocEntry s : subs) {
+                        String key = s.folder == null ? "" : s.folder;
+                        List<DocEntry> list = subsByFolder.get(key);
+                        if (list == null) { list = new ArrayList<>(); subsByFolder.put(key, list); }
+                        list.add(s);
+                    }
                     JSONArray arr = new JSONArray();
                     Set<String> used = new HashSet<>();
                     for (DocEntry v : videos) {
@@ -214,10 +230,23 @@ public class LibraryStore {
                         item.lastModified = v.lastModified;
                         item.mime = mimeForVideo(v.name);
                         item.id = uniqueId(v.docId, used);
-                        DocEntry sub = matchSubtitle(v.name, subs);
-                        if (sub != null) {
-                            item.subName = sub.name;
-                            item.subText = readText(Uri.parse(sub.uri), MAX_SUBTITLE_BYTES);
+                        List<DocEntry> candidates = folderSubtitlesFor(v.name, subsByFolder.get(v.folder == null ? "" : v.folder));
+                        if (candidates.isEmpty()) {
+                            DocEntry fallback = matchSubtitle(v.name, subs);
+                            if (fallback != null) candidates.add(fallback);
+                        }
+                        JSONArray subNames = new JSONArray();
+                        for (DocEntry s : candidates) {
+                            SubtitleInfo info = new SubtitleInfo();
+                            info.name = s.name;
+                            info.uri = s.uri;
+                            item.subtitles.add(info);
+                            subNames.put(s.name);
+                        }
+                        if (!candidates.isEmpty()) {
+                            DocEntry primary = candidates.get(0);
+                            item.subName = primary.name;
+                            item.subText = readText(Uri.parse(primary.uri), MAX_SUBTITLE_BYTES);
                         }
                         fresh.put(item.id, item);
                         JSONObject vo = new JSONObject();
@@ -229,6 +258,7 @@ public class LibraryStore {
                         vo.put("url", "/saf-video/" + item.id);
                         vo.put("subName", item.subName == null ? "" : item.subName);
                         vo.put("subText", item.subText == null ? "" : item.subText);
+                        vo.put("subs", subNames);
                         arr.put(vo);
                     }
                     synchronized (lock) {
@@ -300,6 +330,7 @@ public class LibraryStore {
                 e.mime = mime;
                 e.size = size;
                 e.lastModified = modified;
+                e.folder = parentDocId;
                 e.uri = DocumentsContract.buildDocumentUriUsingTree(tree, docId).toString();
                 if (VIDEO_EXTS.contains(ext)) videos.add(e);
                 else subs.add(e);
@@ -309,6 +340,69 @@ public class LibraryStore {
         } finally {
             if (c != null) { try { c.close(); } catch (Exception ignored) { /* ignore */ } }
         }
+    }
+
+    private int subtitleRank(String videoName, String subName) {
+        String stem = baseName(videoName).toLowerCase(Locale.ROOT);
+        String s = subName.toLowerCase(Locale.ROOT);
+        String base = baseName(s);
+        int group = 2;
+        if (base.equals(stem)) group = 0;
+        else if (s.startsWith(stem + ".") || s.startsWith(stem + "_") || s.startsWith(stem + "-") || s.startsWith(stem + " ")) group = 1;
+        return group * 2 + (extOf(s).equals("srt") ? 0 : 1);
+    }
+
+    /** 同一个文件夹里的全部字幕：同名优先（srt 优先于 vtt）→ 同系列前缀 → 其它，最多 MAX_FOLDER_SUBS 个。 */
+    private List<DocEntry> folderSubtitlesFor(String videoName, List<DocEntry> folderSubs) {
+        List<DocEntry> list = new ArrayList<>();
+        if (folderSubs != null) {
+            for (DocEntry s : folderSubs) if (s != null && s.name != null && !s.name.startsWith(".")) list.add(s);
+        }
+        Collections.sort(list, (a, b) -> {
+            int ra = subtitleRank(videoName, a.name);
+            int rb = subtitleRank(videoName, b.name);
+            if (ra != rb) return ra - rb;
+            int c = a.name.compareToIgnoreCase(b.name);
+            return c != 0 ? c : a.name.compareTo(b.name);
+        });
+        if (list.size() > MAX_FOLDER_SUBS) return new ArrayList<>(list.subList(0, MAX_FOLDER_SUBS));
+        return list;
+    }
+
+    /** 读取某个视频所在文件夹里的全部字幕文本（供 JS 加入「字幕来源」选择）。 */
+    public String videoSubtitles(String id) {
+        JSONObject out = new JSONObject();
+        try {
+            VideoItem v = findVideo(id);
+            if (v == null) {
+                out.put("ok", false);
+                out.put("error", "视频不存在或文件夹已变化，请重新扫描");
+                return out.toString();
+            }
+            JSONArray arr = new JSONArray();
+            if (v.subtitles != null && !v.subtitles.isEmpty()) {
+                for (SubtitleInfo info : v.subtitles) {
+                    if (info == null || info.name == null || info.uri == null) continue;
+                    String text = readText(Uri.parse(info.uri), MAX_SUBTITLE_BYTES);
+                    if (text == null) text = "";
+                    if (text.isEmpty() && v.subName != null && info.name.equals(v.subName) && v.subText != null) text = v.subText;
+                    JSONObject so = new JSONObject();
+                    so.put("name", info.name);
+                    so.put("text", text);
+                    arr.put(so);
+                }
+            } else if (v.subName != null && !v.subName.isEmpty()) {
+                JSONObject so = new JSONObject();
+                so.put("name", v.subName);
+                so.put("text", v.subText == null ? "" : v.subText);
+                arr.put(so);
+            }
+            out.put("ok", true);
+            out.put("subs", arr);
+        } catch (Exception e) {
+            try { out.put("ok", false); out.put("error", e.getMessage() == null ? "读取字幕失败" : e.getMessage()); } catch (Exception ignored) { /* ignore */ }
+        }
+        return out.toString();
     }
 
     private DocEntry matchSubtitle(String videoName, List<DocEntry> subs) {

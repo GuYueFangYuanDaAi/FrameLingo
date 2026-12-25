@@ -1,6 +1,6 @@
 {
   "name": "framelingo",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "description": "帧语 FrameLingo —— 把不懂的那一帧留给 AI 讲解，并收进可批注的图影笔记。本地视频播放器 + AI 台词精读 + 笔记。",
   "type": "module",
