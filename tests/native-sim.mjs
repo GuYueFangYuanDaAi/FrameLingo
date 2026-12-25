@@ -944,7 +944,7 @@ async function main() {
       assert.equal(testReq.method, 'POST');
       assert.equal(testReq.headers.authorization, 'Bearer oc_sk_native_go');
       assert.match(testReq.headers['x-opencode-session'], /^ses_[a-f0-9]{32}$/, '原生路径带设备会话 ID');
-      assert.equal(testReq.headers['user-agent'], 'framelingo-android/1.7', '原生路径使用自有 UA');
+      assert.equal(testReq.headers['user-agent'], 'framelingo-android/2.0', '原生路径使用自有 UA');
       assert.equal(testReq.body.max_tokens, 32);
       assert.equal(testReq.body.reasoning_effort, 'none');
       assert.equal('thinking' in testReq.body, false, '不向 OpenCode Go 发送 DeepSeek 专用的 thinking');
@@ -960,7 +960,7 @@ async function main() {
       assert.equal(req.url, 'https://opencode.ai/inference/go/openai/v1/chat/completions');
       assert.equal(req.headers.authorization, 'Bearer oc_sk_native_go');
       assert.equal(req.headers['x-opencode-session'], sid, '同一设备会话 ID 稳定');
-      assert.equal(req.headers['user-agent'], 'framelingo-android/1.7');
+      assert.equal(req.headers['user-agent'], 'framelingo-android/2.0');
       assert.equal(req.body.model, 'hy4-flash');
       assert.equal(req.body.max_tokens, 3600, '考级模式 3600 上限经原生桥传给 OpenCode Go');
       assert.equal(req.body.reasoning_effort, 'none');
@@ -1044,7 +1044,7 @@ async function main() {
       assert.ok(sys.includes('【输入方式：纯文字，未上传截图】'));
       assert.ok(!JSON.stringify(req.body).includes('image_url'), '请求体里完全没有图片');
       assert.equal(req.body.max_tokens, 2600);
-      assert.equal(req.headers['user-agent'], 'framelingo-android/1.7');
+      assert.equal(req.headers['user-agent'], 'framelingo-android/2.0');
       assert.equal(await p8.evaluate(() => window.__frameLingo.state.ai.inputMode), 'text');
       assert.equal(await p8.locator('#ai-panel .fm-send').innerText(), '仅文字 · 未上传截图');
       assert.deepEqual(await localDims(), { w: 1280, h: 720 }, '本地截图仍为标准 1280×720');

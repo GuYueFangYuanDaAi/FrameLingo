@@ -38,6 +38,8 @@
 | `public/js/word-match.js` | 自定义词库 CSV / TSV / TXT / JSON 解析（BOM、引号、表头别名、去重、5MB / 30,000 条限制）、语言识别、模板 `lexiconTemplate`、文本命中（英语词边界与常见屈折变化）、`sanitizeCustomHits` |
 | `public/js/vocab-list.js` | 词表纯数据：`buildVocabEntries({builtinEnabled, lexicons, listFilter})` 合并内置与自定义词库，同一个词只出现一次（自定义优先，覆盖时保留在内置分组位置）；`listFilter` 可按 `builtin:*` 或 `lex:*` 只看一份单词表；返回 `lists`（选择栏选项与条数）与 `activeList`；搜索定位、笔记词汇命中索引、`lexiconSignature` |
 | `public/js/vocab-view.js` | 词表模式视图：顶部单词表选择栏（横向胶囊 + 条数）、多列网格虚拟滚动、分组标题、搜索展开 / 定位 / 报错、相关笔记面板、笔记跳转 |
+| `public/js/note-growth.js` | 笔记成长纯数据：段位阈值（青铜 5 / 黄金 10 / 非凡 30）、浏览次数与读音次数规整、`fl.notesView.v1` 偏好规整、段位范围筛选、13 项成就（620 点）、`noteExcerpt` |
+| `public/js/notes-view.js` | 笔记模式视图：1–6 列密度网格、段位范围筛选、四档段位方框卡片（徽章 / 统计 / 摘要）、成就入口、空状态、偏好读写 |
 | `public/js/audio-clip.js` | 角色原声：偏好、选区规整、25ms RMS 能量包络、有声段检测、自动纠错、混单声道、重采样、8ms 淡入淡出、16-bit PCM WAV 编码 / 读取、波形条、`sanitizeAudioClip(s)`；浏览器端 `captureVideoAudio`（Web Audio + MediaRecorder 实时截取） |
 | `public/js/notes.js` | 笔记列表 / 编辑器、Canvas 画面批注、文字批注、Markdown 预览与导出、JSON 备份导出 / 导入、原声片段播放 / 循环洗脑 / 卡片快捷播放、Android 笔记文件夹同步（含原声旁路 WAV） |
 | `public/js/player.js` | 自定义控制条、逐帧、截图（可叠加 PGS）、字幕叠加、全屏 / 原生沉浸、进度拖动、倍速、音量记忆 |
@@ -60,6 +62,7 @@
 | `fl.settings.v1` | 当前档案 + 全局偏好的合并结果（兼容旧版与迁移来源） |
 | `fl.lexiconPrefs.v1` | `{ builtinEnabled }`（是否启用内置词表） |
 | `fl.audioPrefs.v1` | `{ autoSaveToNotes, autoTrim }`（原声自动保存 / 自动纠错） |
+| `fl.notesView.v1` | `{ cols, tierMin, tierMax }`（笔记模式每行 1–6 篇、段位范围 0–3） |
 | `fl.go.session.v1` | OpenCode Go `ses_` + 32 位十六进制会话 ID |
 | `fl.recent.v1` / `fl.progress.v1` | 最近观看与续播进度 |
 | `fl.volume.v1` / `fl.rate.v1` | 音量与倍速偏好 |
@@ -71,6 +74,7 @@
   - `baseImage`（原始截图 data URL）、`annotatedImage`（合成批注后的截图）
   - `strokes[]`、`comments[]`
   - `audioClips[]`：`{ id, text, start, end, duration, mime: 'audio/wav', dataUrl, source: 'cue' | 'manual', createdAt }`（最多 6 段，单段 data URL ≤ 12MB，时长 ≤ 30 秒）
+  - `viewCount` / `listenCount`：生成后回看 / 回听次数（首次自动打开的编辑会话不计）；段位由 `viewCount` 实时推导，不单独落盘
 - `kv`：其他键值数据。
 - `lexicons`（keyPath `id`）：自定义词库 `{ id, name, language, modes[], entries[], count, createdAt, updatedAt }`，每个词条统一规整为 `{ w, r, m, pos, level }`。
 
@@ -141,7 +145,15 @@ video (HTMLVideoElement)
 
 回调：`__frameLingoNativeReady`、`__frameLingoOnLibraryScanning`、`__frameLingoOnVideoFolderPicked`、`__frameLingoOnNotesFolderPicked`、`__frameLingoNativeResolve / Reject`、`__frameLingoSetInsets` 等。
 
-## 8. 隐私与安全
+## 8. 笔记模式（快速浏览 / 段位 / 成就）
+
+- `setAppMode('video' | 'lexicon' | 'notes')` 控制底部三模式任务栏；进入笔记模式暂停视频并记住进度、退出全屏 / 沉浸；`#notes-screen` 为 `body.in-notes` 下的深色画廊。
+- `note-growth.js` 负责纯数据：`noteTier(viewCount)`（0–4 普通、5–9 青铜、10–29 黄金、30+ 非凡）、`filterNotesByTierRange`（闭区间、上下限自动交换）、`normalizeNotesViewPrefs`（每行 1–6 篇）、`buildAchievements / achievementSummary`（13 项 / 620 成就点）。
+- `notes-view.js` 读取 `fl.notesView.v1`，渲染 `--nv-cols` 网格；卡片带段位徽章、缩略图、摘要、标签、浏览 / 读音统计；四档方框通过 `data-tier` 选择不同 CSS 层（渐变描边、伪元素、星饰、极光内阴影、扫光动画）。
+- 计数在 `NotesController`：`createFromAnalysis` 以 `openEditor(id, { count: false })` 自动打开并标记 `ed.fresh`，该会话不计浏览 / 读音；后续 `openEditor` 浏览 +1 并写 IndexedDB；`playClip` / `toggleClipLoop` / 循环 `ended` 回卷调用 `countListen` +1（`fresh` 会话跳过）。
+- 成就解锁由 `app.js syncAchievements` 在笔记变化时比较解锁集合（首次载入静默建立基线）；`#modal-achievements` 展示摘要与 13 项进度。
+
+## 9. 隐私与安全
 
 - API Key 只写入本机 `localStorage`（Android 应用私有目录 WebView 存储）；不写入笔记、导出文件或代码仓库。
 - 只有按下解析时为当前帧截图与当前字幕文本发起模型请求；视频文件本身从不上传。

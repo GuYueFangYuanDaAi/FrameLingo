@@ -33,12 +33,14 @@ import {
 import { dbGetAllLexicons, dbPutLexicon, dbDeleteLexicon } from './db.js';
 import { buildVocabEntries, buildNoteHitIndex, lexiconSignature } from './vocab-list.js';
 import { VocabView } from './vocab-view.js';
+import { achievementSummary } from './note-growth.js';
+import { NotesView } from './notes-view.js';
 import {
   AUDIO_DEFAULT_PAD, AUDIO_WINDOW_SEC, AUDIO_MAX_CLIP_SEC, normalizeAudioPrefs, formatAudioClock,
   clampAudioRange, captureVideoAudio, isAudioCaptureSupported, sanitizeAudioClips,
 } from './audio-clip.js';
 
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '2.0.0';
 const LS_RECENT = 'fl.recent.v1';
 const LS_LEXICON_PREFS = 'fl.lexiconPrefs.v1';
 const LS_AUDIO_PREFS = 'fl.audioPrefs.v1';
@@ -109,6 +111,10 @@ let player;
 let notes;
 let bitmapOverlay = null;
 let vocabView = null;
+let notesView = null;
+let achievementSeen = new Set();
+let achievementsReady = false;
+let notesLoaded = false;
 let vocabListFilter = 'all'; // 词表模式选择栏当前选中的单词表（all / builtin:n2 / builtin:cet4 / builtin:cet6 / lex:<词库 id>）
 let audioPrefs = normalizeAudioPrefs(null);
 let audioState = createAudioState();
@@ -396,6 +402,7 @@ function handleNativeBack() {
   if (!$('#modal-confirm')?.classList.contains('hidden')) { $('#confirm-cancel')?.click(); return true; }
   if (notes?.isEditorOpen()) { notes.requestCloseEditor(); return true; }
   if (!$('#modal-audio')?.classList.contains('hidden')) { closeAudioPanel(); return true; }
+  if (!$('#modal-achievements')?.classList.contains('hidden')) { closeAchievements(); return true; }
   if (!$('#modal-lexicon')?.classList.contains('hidden')) { closeLexiconModal(); return true; }
   if (!$('#profile-pop')?.classList.contains('hidden')) { closeProfilePop(); return true; }
   if (!$('#modal-settings')?.classList.contains('hidden')) { closeSettings(); return true; }
@@ -404,6 +411,10 @@ function handleNativeBack() {
   if (state.appMode === 'lexicon') {
     if (vocabView?.isSearchOpen()) { vocabView.closeSearch(); return true; }
     if (vocabView?.isNotesOpen()) { vocabView.closeNotes(); return true; }
+    setAppMode('video');
+    return true;
+  }
+  if (state.appMode === 'notes') {
     setAppMode('video');
     return true;
   }
@@ -1999,14 +2010,89 @@ async function refreshVocabScreen() {
   renderLexiconEntryMeta();
 }
 
+function isAchievementsOpen() {
+  return Boolean($('#modal-achievements') && !$('#modal-achievements').classList.contains('hidden'));
+}
+
+function renderAchievementsModal() {
+  const summary = achievementSummary(notes?.notes || []);
+  const host = $('#ach-summary');
+  const list = $('#ach-list');
+  if (host) {
+    const pct = summary.total ? Math.round((summary.unlocked / summary.total) * 100) : 0;
+    const c = summary.counts;
+    host.innerHTML = `<div class="ach-score"><span>成就点</span><b>${summary.points}</b><small>/ ${summary.totalPoints}</small></div>
+      <div class="ach-progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
+      <div class="ach-meta">已解锁 <b>${summary.unlocked}</b> / ${summary.total} 项 · 笔记 <b>${c.total}</b> 篇 · 青铜 <b>${c.bronze}</b> · 黄金 <b>${c.gold}</b> · 非凡 <b>${c.legendary}</b></div>`;
+  }
+  if (list) {
+    list.innerHTML = summary.list.map((a) => {
+      const ic = a.category === 'notes' ? 'noteAdd' : a.category === 'bronze' ? 'medal' : a.category === 'gold' ? 'trophy' : 'crown';
+      const pct = Math.round(Math.min(1, a.progress) * 100);
+      return `<div class="ach-item${a.unlocked ? ' is-unlocked' : ''}" data-ach-id="${esc(a.id)}" data-category="${esc(a.category)}" data-unlocked="${a.unlocked}">
+        <span class="ach-ic">${icon(ic)}</span>
+        <span class="ach-main">
+          <span class="ach-name">${esc(a.title)}<em>+${a.points} 点</em></span>
+          <span class="ach-desc">${esc(a.description)}</span>
+          <span class="ach-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
+        </span>
+        <span class="ach-state">${a.unlocked ? '已解锁' : `${a.current}/${a.target}`}</span>
+      </div>`;
+    }).join('');
+  }
+}
+
+function openAchievements() {
+  renderAchievementsModal();
+  const modal = $('#modal-achievements');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  setTimeout(() => {
+    try { modal.querySelector('[data-close="achievements"]')?.focus({ preventScroll: true }); } catch { /* noop */ }
+  }, 30);
+}
+
+function closeAchievements() {
+  const modal = $('#modal-achievements');
+  if (!modal) return;
+  const active = document.activeElement;
+  modal.classList.add('hidden');
+  if (active instanceof HTMLElement && modal.contains(active)) active.blur();
+}
+
+/** 比较成就集合，给新解锁的成就弹出提示（首次载入笔记时静默建立基线）。 */
+function syncAchievements({ toastNew = false } = {}) {
+  const summary = achievementSummary(notes?.notes || []);
+  if (toastNew && achievementsReady) {
+    const fresh = summary.list.filter((a) => a.unlocked && !achievementSeen.has(a.id));
+    if (fresh.length) {
+      const points = fresh.reduce((sum, a) => sum + a.points, 0);
+      const more = fresh.length > 1 ? ` 等 ${fresh.length} 项` : '';
+      toast(`解锁成就：${fresh[0].title}${more}（+${points} 成就点）`, { type: 'success', duration: 4200 });
+    }
+  }
+  achievementSeen = new Set(summary.unlockedIds);
+  achievementsReady = true;
+  if (isAchievementsOpen()) renderAchievementsModal();
+  if (state.appMode === 'notes' && notesView) notesView.setNotes(notes?.notes || []);
+}
+
+function refreshNotesScreen() {
+  if (!notesView) return;
+  notesView.setNotes(notes?.notes || []);
+  if (isAchievementsOpen()) renderAchievementsModal();
+}
+
 function setAppMode(mode) {
-  const next = mode === 'lexicon' ? 'lexicon' : 'video';
+  const next = mode === 'lexicon' ? 'lexicon' : mode === 'notes' ? 'notes' : 'video';
   if (state.appMode === next) return;
-  const screen = $('#lexicon-screen');
-  if (next === 'lexicon') {
-    // 进入词表：暂停播放并记住进度、退出全屏 / 沉浸、收起菜单与浮层
+  const lexScreen = $('#lexicon-screen');
+  const notesScreen = $('#notes-screen');
+  if (next !== 'video') {
+    // 进入词表 / 笔记模式：暂停播放并记住进度、退出全屏 / 沉浸、收起菜单与浮层
     if (audioState.loop) stopAudioLoop();
     closeAudioPanel({ silent: true });
+    closeAchievements();
     if (state.view === 'workspace' && player) {
       saveCurrentProgressNow();
       player.pause();
@@ -2017,19 +2103,32 @@ function setAppMode(mode) {
     }
     closeMoreMenu();
     closeProfilePop();
-    state.appMode = 'lexicon';
-    vocabListFilter = 'all'; // 每次进入词表模式默认展示全部词表
-    document.body.classList.add('in-lexicon');
-    if (screen) screen.hidden = false;
-    updateModeBar();
-    vocabView?.setActive(true);
-    refreshVocabScreen();
+    state.appMode = next;
+    document.body.classList.toggle('in-lexicon', next === 'lexicon');
+    document.body.classList.toggle('in-notes', next === 'notes');
+    if (lexScreen) lexScreen.hidden = next !== 'lexicon';
+    if (notesScreen) notesScreen.hidden = next !== 'notes';
+    if (next === 'lexicon') {
+      vocabListFilter = 'all'; // 每次进入词表模式默认展示全部词表
+      notesView?.setActive(false);
+      vocabView?.setActive(true);
+      updateModeBar();
+      refreshVocabScreen();
+    } else {
+      vocabView?.setActive(false);
+      notesView?.setActive(true);
+      updateModeBar();
+      refreshNotesScreen();
+    }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   } else {
     state.appMode = 'video';
-    document.body.classList.remove('in-lexicon');
-    if (screen) screen.hidden = true;
+    document.body.classList.remove('in-lexicon', 'in-notes');
+    if (lexScreen) lexScreen.hidden = true;
+    if (notesScreen) notesScreen.hidden = true;
     vocabView?.setActive(false);
+    notesView?.setActive(false);
+    closeAchievements();
     updateModeBar();
     requestAnimationFrame(() => { try { player?.updateGeometry?.(); } catch { /* noop */ } });
   }
@@ -3743,11 +3842,15 @@ function updateNoteCount() {
       hitIndex: buildNoteHitIndex(notes?.notes || []), builtinEnabled: vocabView.builtinEnabled,
     });
   }
+  if (notesLoaded) {
+    if (state.appMode === 'notes' && notesView) refreshNotesScreen();
+    syncAchievements({ toastNew: achievementsReady });
+  }
 }
 
 function isAnyModalOpen() {
-  if (state.appMode === 'lexicon') return true; // 词表模式下不接受拖拽上传视频 / 字幕
-  return ['#modal-confirm', '#modal-note', '#modal-settings', '#modal-help', '#modal-audio', '#profile-pop', '#modal-lexicon'].some((sel) => {
+  if (state.appMode === 'lexicon' || state.appMode === 'notes') return true; // 词表 / 笔记模式下不接受拖拽上传视频 / 字幕
+  return ['#modal-confirm', '#modal-note', '#modal-settings', '#modal-help', '#modal-audio', '#modal-achievements', '#profile-pop', '#modal-lexicon'].some((sel) => {
     const el = $(sel);
     return el && !el.classList.contains('hidden');
   });
@@ -4120,6 +4223,11 @@ function bindEvents() {
   // ---- 指南弹窗 ----
   $$('[data-close="help"]').forEach((el) => el.addEventListener('click', closeHelp));
   $('#modal-help')?.addEventListener('mousedown', (ev) => { if (ev.target === ev.currentTarget) closeHelp(); });
+  // ---- 成就面板 ----
+  $('#modal-achievements')?.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-close="achievements"]')) closeAchievements();
+  });
+  $('#modal-achievements')?.addEventListener('mousedown', (ev) => { if (ev.target === ev.currentTarget) closeAchievements(); });
 
   // ---- 拖拽 & 页面生命周期 ----
   bindDragAndDrop();
@@ -4150,6 +4258,11 @@ function onGlobalKeydown(ev) {
     if (ev.key === 'Escape') { ev.preventDefault(); closeAudioPanel(); }
     return;
   }
+  const achModalOpen = $('#modal-achievements') && !$('#modal-achievements').classList.contains('hidden');
+  if (achModalOpen) {
+    if (ev.key === 'Escape') { ev.preventDefault(); closeAchievements(); }
+    return;
+  }
   const lexiconOpen = $('#modal-lexicon') && !$('#modal-lexicon').classList.contains('hidden');
   if (lexiconOpen) {
     if (ev.key === 'Escape') { ev.preventDefault(); closeLexiconModal(); }
@@ -4160,7 +4273,7 @@ function onGlobalKeydown(ev) {
     if (ev.key === 'Escape') { ev.preventDefault(); closeProfilePop(); }
     return;
   }
-  // 词表模式：Esc 先关搜索 / 相关笔记；其余视频快捷键一律不穿透（必须在通用 Esc 处理之前）
+  // 词表模式 / 笔记模式：Esc 先关内部浮层；其余视频快捷键一律不穿透（必须在通用 Esc 处理之前）
   if (state.appMode === 'lexicon') {
     if (ev.key === 'Escape') {
       if (vocabView?.isSearchOpen()) { ev.preventDefault(); vocabView.closeSearch(); }
@@ -4168,6 +4281,7 @@ function onGlobalKeydown(ev) {
     }
     return;
   }
+  if (state.appMode === 'notes') return;
   const settingsOpen = !$('#modal-settings')?.classList.contains('hidden');
   const helpOpen = !$('#modal-help')?.classList.contains('hidden');
   if (ev.key === 'Escape') {
@@ -4272,6 +4386,11 @@ async function init() {
       refreshVocabScreen();
     },
   });
+  notesView = new NotesView({
+    onOpenNote: (id) => { notes?.openEditor(id); },
+    onGoVideo: () => setAppMode('video'),
+    onShowAchievements: () => openAchievements(),
+  });
 
   bindEvents();
   syncLayoutMode();
@@ -4291,6 +4410,9 @@ async function init() {
   window.__frameLingo = {
     state, get player() { return player; }, get notes() { return notes; }, version: APP_VERSION,
     get bitmapOverlay() { return bitmapOverlay; }, get vocab() { return vocabView; }, get lexiconPrefs() { return lexiconPrefs; },
+    get notesView() { return notesView; },
+    get achievements() { return achievementSummary(notes?.notes || []); },
+    openAchievements, closeAchievements,
     setSheet, setAppMode, handleBack: handleNativeBack,
     getAudioClipData: () => audioState.clip?.dataUrl || '',
     getAudioState: () => {
@@ -4312,6 +4434,10 @@ async function init() {
   };
 
   await notes.init();
+  notesLoaded = true;
+  achievementsReady = false;
+  syncAchievements({ toastNew: false });
+  refreshNotesScreen();
 }
 
 init().catch((err) => {

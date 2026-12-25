@@ -6,6 +6,7 @@ import {
 import { dbGetAllNotes, dbPutNote, dbDeleteNote } from './db.js';
 import { isNative, syncNoteFile, syncNoteAudioFile, removeNoteFile, setNativeLightBars } from './bridge.js';
 import { sanitizeAudioClips, formatAudioClock } from './audio-clip.js';
+import { noteTier, tierRank, tierDef, sanitizeNoteCount } from './note-growth.js';
 
 const COLORS = ['#ff5a3c', '#ffd23f', '#45d6c2', '#5aa9ff', '#ffffff'];
 const COMMENT_PLACEHOLDER = '写下你的理解、疑问或记忆点…';
@@ -96,7 +97,7 @@ export class NotesController {
     this.ed = {
       open: false, noteId: null, baseNote: null, draft: null, img: null,
       strokes: [], history: [], currentStroke: null, drawing: false, erasing: false,
-      tool: 'pen', color: COLORS[0], dirty: false, mode: 'edit', lastPoint: null,
+      tool: 'pen', color: COLORS[0], dirty: false, mode: 'edit', lastPoint: null, fresh: false,
     };
     this.el = {
       list: $('#notes-list'), search: $('#notes-search'), filter: $('#notes-filter-current'),
@@ -136,6 +137,7 @@ export class NotesController {
     el.preload = 'auto';
     el.addEventListener('ended', () => {
       if (this.audio.loop && this.audio.playing) {
+        this.countListen(this.audio.noteId, 1); // 循环洗脑：每重复一轮读音听取次数 +1
         try { el.currentTime = 0; const p = el.play(); p?.catch?.(() => {}); } catch { /* ignore */ }
         return;
       }
@@ -145,6 +147,22 @@ export class NotesController {
     });
     this.audio.el = el;
     return el;
+  }
+
+  /** 读音听取计数：播放一次 / 循环洗脑每回卷一轮各 +1；生成笔记后首次编辑会话内的试听不计。 */
+  countListen(noteId, amount = 1) {
+    if (!noteId) return;
+    if (this.ed.open && this.ed.fresh && this.ed.noteId === noteId) return;
+    const note = this.getById(noteId);
+    if (!note) return;
+    const updated = { ...note, listenCount: sanitizeNoteCount(note.listenCount) + Math.max(1, Math.floor(Number(amount) || 1)) };
+    this.notes = this.notes.map((n) => (n.id === noteId ? updated : n));
+    dbPutNote(updated).catch(() => {});
+    if (this.ed.open && this.ed.noteId === noteId) {
+      if (this.ed.draft) this.ed.draft.listenCount = updated.listenCount;
+      if (this.ed.baseNote) this.ed.baseNote.listenCount = updated.listenCount;
+    }
+    this.notify();
   }
 
   getAudioState() {
@@ -186,6 +204,7 @@ export class NotesController {
       toast('原声播放失败，请再试一次', { type: 'warn' });
       return false;
     }
+    this.countListen(note.id, 1);
     return true;
   }
 
@@ -210,6 +229,7 @@ export class NotesController {
       toast('原声播放失败，请再试一次', { type: 'warn' });
       return false;
     }
+    this.countListen(note.id, 1);
     return true;
   }
 
@@ -469,6 +489,8 @@ export class NotesController {
           videoName: String(raw.videoName || '本地视频').slice(0, 240),
           analysis: raw.analysis && typeof raw.analysis === 'object' && !Array.isArray(raw.analysis) ? raw.analysis : null,
           audioClips: sanitizeAudioClips(raw.audioClips || []),
+          viewCount: sanitizeNoteCount(raw.viewCount),
+          listenCount: sanitizeNoteCount(raw.listenCount),
           createdAt: Number(raw.createdAt) || now,
           updatedAt: Number(raw.updatedAt) || now,
         });
@@ -499,6 +521,7 @@ export class NotesController {
       baseImage, annotatedImage: baseImage, strokes: [], comments: [], time: Number(time) || 0,
       videoKey: videoKey || '', videoName: videoName || '本地视频', analysis: analysis || null,
       audioClips: sanitizeAudioClips(audioClips || []),
+      viewCount: 0, listenCount: 0,
       createdAt: now, updatedAt: now,
     };
     await dbPutNote(note);
@@ -506,12 +529,12 @@ export class NotesController {
     this.renderList();
     this.syncNoteToFolder(note);
     this.notify();
-    this.openEditor(note.id);
+    this.openEditor(note.id, { count: false }); // 生成后自动打开的首次编辑不计入浏览次数
     return note;
   }
 
-  async openEditor(id) {
-    const note = this.getById(id);
+  async openEditor(id, { count = true } = {}) {
+    let note = this.getById(id);
     if (!note) { toast('这条笔记已不存在', { type: 'error' }); return; }
     this.stopAudio(); // 打开别的笔记时停掉正在播放的原声
     let img;
@@ -521,12 +544,30 @@ export class NotesController {
       toast(err.message, { type: 'error' });
       return;
     }
+    const latest = this.getById(id);
+    if (!latest) { toast('这条笔记已不存在', { type: 'error' }); return; }
+    note = latest;
+    if (count) {
+      // 回看计数：只有用户生成笔记后再次打开才 +1（首次自动打开传 count:false）
+      const prevTier = noteTier(note.viewCount);
+      const nextCount = sanitizeNoteCount(note.viewCount) + 1;
+      const updated = { ...note, viewCount: nextCount };
+      note = updated;
+      this.notes = this.notes.map((n) => (n.id === id ? updated : n));
+      try { await dbPutNote(updated); } catch (err) { toast(`保存浏览次数失败：${err.message}`, { type: 'warn' }); }
+      this.notify();
+      const nextTier = noteTier(nextCount);
+      if (tierRank(nextTier) > tierRank(prevTier) && nextTier !== 'none') {
+        toast(`「${truncate(updated.title || '未命名笔记', 16)}」晋升${tierDef(nextTier).label}段位！`, { type: 'success', duration: 3400 });
+      }
+    }
     const draft = deepClone(note);
     this.ed = {
       open: true, noteId: id, baseNote: deepClone(note), draft, img,
       strokes: Array.isArray(draft.strokes) ? draft.strokes.filter((s) => s && Array.isArray(s.points) && s.points.length) : [],
       history: [], currentStroke: null, drawing: false, erasing: false,
       tool: 'pen', color: COLORS[0], dirty: false, mode: 'edit', lastPoint: null,
+      fresh: !count, // 生成笔记后首次自动打开的编辑会话：试听 / 循环不计入读音次数
     };
     const e = this.el;
     e.title.value = draft.title || '';
@@ -578,6 +619,7 @@ export class NotesController {
     this.saving = false;
     this.ed.open = false;
     this.ed.drawing = false;
+    this.ed.fresh = false;
     this.ed.img = null;
     if (this.el.save) { this.el.save.disabled = false; this.el.save.textContent = '保存笔记'; }
     this.el.modal.classList.add('hidden');
@@ -815,6 +857,8 @@ export class NotesController {
         videoName: this.ed.baseNote.videoName || '本地视频',
         analysis: this.ed.baseNote.analysis || null,
         audioClips: sanitizeAudioClips(this.ed.baseNote.audioClips || draft.audioClips || []),
+        viewCount: sanitizeNoteCount(this.ed.baseNote.viewCount ?? draft.viewCount),
+        listenCount: sanitizeNoteCount(this.ed.baseNote.listenCount ?? draft.listenCount),
         createdAt: this.ed.baseNote.createdAt || Date.now(),
         updatedAt: Date.now(),
       };

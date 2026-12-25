@@ -4,7 +4,7 @@
 
 ```bash
 npm install       # 仅安装开发依赖 playwright-core（运行应用不需要）
-npm test          # 9 套离线端到端测试，共 109 步
+npm test          # 10 套离线端到端测试，共 116 步
 ```
 
 - 测试在随机空闲端口启动临时 `server.mjs`，并启动本机 Mock AI 上游（`tests/mock-ai.mjs`，OpenAI 兼容，不访问外网）。
@@ -20,12 +20,13 @@ npm test          # 9 套离线端到端测试，共 109 步
 | `npm run test:profiles` | `tests/profiles.mjs` | 9 |
 | `npm run test:lexicons` | `tests/lexicons.mjs` | 7 |
 | `npm run test:vocab` | `tests/vocab.mjs` | 10 |
+| `npm run test:notes` | `tests/notes-mode.mjs` | 7 |
 | `npm run test:audio` | `tests/audio.mjs` | 8 |
 | `npm run test:mobile` | `tests/native-sim.mjs` | 18 |
 | `npm run test:embedded` | `tests/embedded-subs.mjs` | 15 |
 | `npm run test:pgs` | `tests/pgs.mjs` | 12 |
 
-最近一次全量结果（v1.7.0）：**9 套 109 步全部通过**。
+最近一次全量结果（v2.0.0）：**10 套 116 步全部通过**。
 
 ## 各套覆盖范围
 
@@ -54,7 +55,17 @@ npm test          # 9 套离线端到端测试，共 109 步
 
 词表合并与搜索定位（精确 / 前缀 / 子串 / 读音）、选择栏选项与按单词表过滤（全部 / 内置 / 自定义词库 / 回退 / 空词库忽略）、黑纸白字多列网格虚拟滚动（桌面 5 列 / 平板 3 列 / 手机 2 列）、顶部选择栏布局、搜索与报错、两篇 AI 笔记的橙色知识库命中、相关笔记面板与笔记浏览、返回键 / Esc 链路、屏蔽内置词表后的选择栏与适配、删除笔记后的实时同步。
 
-### 6. `tests/audio.mjs`（8 步）
+### 6. `tests/notes-mode.mjs`（7 步）
+
+- N1 模块：段位阈值（5 / 10 / 30 含边界）、`viewsToNextTier`、偏好规整（1–6 列 / 段位范围 / 倒置交换）、`tierCounts`、段位范围筛选、成就与成就点（5 篇 → 5 项 110/620；3 篇青铜 → 50 点；50 篇 → 150 点）、`noteExcerpt`。
+- N2 入口与空状态：三模式任务栏、笔记模式空态、密度 1–6 列（桌面默认 4）、段位范围控件、密度改 2 刷新保留、返回键退出、去视频模式。
+- N3 计数规则：真实 `createFromAnalysis` 带 0.45s 原声笔记（首次会话 `fresh=true` 不计浏览 / 读音）；笔记模式普通框 浏览 0 / 读音 0、成就 1/13 10 分；点卡片回看浏览 +1、播放读音 +1、循环洗脑 +1、等一次回卷后 ≥3；刷新持久化；段位筛选空态与恢复。
+- N4 段位方框 / 密度 / 范围：8 篇种子（普通 0·4 / 青铜 5·9 / 黄金 10·29 / 非凡 30·35 浏览）；四档方框计算样式互不相同且逐级丰富；密度 6 / 2 列与高密度收摘要；密度 5 + 范围 1–2 刷新保留；范围联动与上下限互约；恢复。
+- N5 成就面板：8 篇 → 110/620、解锁 5 项；未解锁进度 2/3、8/20；Esc / 返回键 / 关闭按钮；4 次浏览笔记打开后晋升青铜并 toast 解锁成就「青铜收藏家」+ 晋升提示；汇总 1/3/2/2、6/13、135 分并刷新持久化。
+- N6 手机 390×844：默认 2 列、第一行 2 篇、三按钮任务栏与标题控制栏在屏内、无横向溢出；密度 1 列与 3 列；返回键退出。
+- N7：所有上下文无脚本 / 控制台错误。截图 `v20-notes-01-single-card.png` … `v20-notes-06-mobile-dense.png`。
+
+### 7. `tests/audio.mjs`（8 步）
 
 - A1：原声模块纯函数（偏好、选区规整、能量包络、有声段检测、自动纠错、重采样、淡入淡出、WAV 编解码与 `readWavInfo`、`sanitizeAudioClip(s)`、波形条）。
 - A2：带音轨样本 `tests/fixtures/audio/voice-sample.webm` + 同名 SRT 加载；对 `speechSynthesis.speak` / `SpeechSynthesisUtterance` 打桩计数。
@@ -67,17 +78,17 @@ npm test          # 9 套离线端到端测试，共 109 步
 
 样本说明：`voice-sample.webm` 为 320×180、12.035 秒 VP8 + Opus，仅 1.0–2.5s（440Hz）、4.0–6.0s（660Hz）、8.0–9.5s（550Hz）三段有声；`voice-sample.srt` 第 2 句字幕 `4.0–5.0s` 故意早于真实发声结束 `6.0s`，用于验证自动纠错。样本由 `scripts/make-audio-fixture.mjs` 生成（Canvas + Oscillator + MediaRecorder，再用 ffmpeg `-c copy` 重封装为有限时长）。
 
-### 7. `tests/native-sim.mjs`（18 步）
+### 8. `tests/native-sim.mjs`（18 步）
 
 在 Chromium 中注入与 `NativeBridge.java` 契约一致的 `window.FrameLingoNative` 假实现，按真实回调顺序驱动移动端流程：首启视频库与安全区、选择文件夹与扫描、从 SAF 打开视频（**`getVideoSubtitles` 返回视频所在文件夹的 demo.srt / demo.en.srt / other.vtt，断言来源选项三项并切换英文字幕后切回默认**）、DeepSeek 协议、原生 HTTP 解析、笔记生成与文件夹同步（M1–M9）；非原生手机浏览器首页 / 横屏 / 320px 小屏 / Dock 抽屉 / 返回键链路（M10–M13）；学习模式、OpenCode Go、省 Token、原生桥自定义词库与屏蔽内置（M14–M17）；**M18 笔记文件夹原声旁路**（`syncNoteAudio` 写入 `.原声1.wav`、RIFF 头校验、Markdown `## 原声` 链接、改名同步重命名、删除清理）。
 
-### 8. `tests/embedded-subs.mjs`（15 步）
+### 9. `tests/embedded-subs.mjs`（15 步）
 
 内封字幕解封器纯 Node 单元（E1–E8）：MKV / MP4 多轨探测、ASS 清理、SRT / mov_text 抽取、自动选轨偏好、Range 流式源、合成 EBML 边界、Matroska zlib 压缩、PGS 样本抽取、文本工具；以及 Chromium 端到端（E9–E13）：自动载入内封轨、字幕来源切换与缓存、外挂字幕共存、AI 请求携带当前选中轨台词。
 
 样本：`tests/fixtures/embedded/sample-mkv.mkv`（ASS + SRT 多轨）、`sample-mp4.mp4`（mov_text 双轨）、`sample-pgs.mkv`（H.264/AAC + PGS 中文默认轨）。
 
-### 9. `tests/pgs.mjs`（12 步）
+### 10. `tests/pgs.mjs`（12 步）
 
 PGS 解码器纯 Node 单元（P1–P5）：RLE 各分支、调色板 / 透明度 / 合成、状态机、SUP 头与 Matroska 裸段、真实样本 `sample-pgs.mkv` 三个显示集合；Chromium 端到端（P6–P10）：叠加显示、时间轴同步、`T` 键与控制条字幕开关、AI 截帧合成 PGS、无脚本错误；大平板竖屏 / 横屏视口布局（P11–P12）。
 

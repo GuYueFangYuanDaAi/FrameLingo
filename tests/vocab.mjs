@@ -390,12 +390,12 @@ async function main() {
       await waitState(() => Boolean(window.__frameLingo), 15000, 'app init');
       await waitState(() => window.__frameLingo.state.view === 'landing', 12000, 'landing');
 
-      // 底部任务栏：两个纯图标选项，没有任何可见文字
+      // 底部任务栏：三个纯图标选项（视频 / 词表 / 笔记），没有任何可见文字
       assert.equal(await page.locator('#task-bar').isVisible(), true);
-      assert.equal(await page.locator('#task-bar .task-btn').count(), 2);
+      assert.equal(await page.locator('#task-bar .task-btn').count(), 3);
       assert.equal((await page.locator('#task-bar').innerText()).trim(), '', '任务栏不显示任何文字');
       assert.deepEqual(await page.locator('#task-bar .task-btn').evaluateAll((els) => els.map((e) => [e.dataset.appMode, e.getAttribute('aria-label'), e.getAttribute('aria-selected'), e.querySelectorAll('svg').length, (e.textContent || '').trim()])), [
-        ['video', '视频模式', 'true', 1, ''], ['lexicon', '词表模式', 'false', 1, ''],
+        ['video', '视频模式', 'true', 1, ''], ['lexicon', '词表模式', 'false', 1, ''], ['notes', '笔记模式', 'false', 1, ''],
       ]);
       const bar = await page.locator('#task-bar').boundingBox();
       assert.ok(bar && Math.abs(bar.y + bar.height - 900) <= 1, '任务栏贴在视口底部');

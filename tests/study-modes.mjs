@@ -761,7 +761,7 @@ async function main() {
       assert.match(sid, /^ses_[a-f0-9]{32}$/, '本机会话 ID 形如 ses_<32 位十六进制>');
       assert.equal(testReq.auth, 'Bearer oc_sk_test_go');
       assert.equal(testReq.session, sid);
-      assert.equal(testReq.userAgent, 'framelingo/1.7');
+      assert.equal(testReq.userAgent, 'framelingo/2.0');
       assert.equal(testReq.reasoningEffort, 'none');
       assert.equal(testReq.maxTokens, 32);
       await page.click('#modal-settings .icon-close');
@@ -776,7 +776,7 @@ async function main() {
       assert.equal(req.reasoningEffort, 'none', 'hy4-flash 关闭思考');
       assert.equal(req.thinking, null, '不向 OpenCode Go 发送 DeepSeek 专用的 thinking 字段');
       assert.equal(req.session, sid, '同一设备会话 ID 稳定');
-      assert.equal(req.userAgent, 'framelingo/1.7');
+      assert.equal(req.userAgent, 'framelingo/2.0');
       assert.equal(req.auth, 'Bearer oc_sk_test_go');
       await page.locator('#ai-panel .ai-result .exam-card').first().waitFor({ state: 'visible' });
       assert.equal(await page.locator('#ai-panel .exam-card').count(), 3, 'OpenCode Go 结果照常渲染考级词汇卡');
@@ -790,7 +790,7 @@ async function main() {
       assert.equal(req2.maxTokens, 2600);
       assert.equal(req2.reasoningEffort, 'none');
       assert.equal(req2.session, sid);
-      assert.equal(req2.userAgent, 'framelingo/1.7');
+      assert.equal(req2.userAgent, 'framelingo/2.0');
 
       // 刷新后：OpenCode Go 设置与会话 ID 仍保留
       await page.reload({ waitUntil: 'networkidle' });

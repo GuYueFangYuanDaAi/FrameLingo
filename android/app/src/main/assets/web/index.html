@@ -449,14 +449,57 @@
     </section>
   </section>
 
-  <!-- ================= 底部任务栏：视频模式 / 词表模式（纯图标） ================= -->
-  <nav id="task-bar" class="task-bar" role="tablist" aria-label="视频模式与词表模式">
+  <!-- ================= 笔记模式：快速浏览（自定义密度 / 段位范围 / 成就） ================= -->
+  <section id="notes-screen" class="notes-screen" hidden aria-label="笔记模式">
+    <header class="nv-head">
+      <div class="nv-title">
+        <span class="nv-title-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 016.5 3H18a1.5 1.5 0 011.5 1.5V21l-7.2-4.2L5 21V4.5z"/><path d="M9 8h6M9 11.5h4"/></svg></span>
+        <div class="nv-title-text">
+          <h2>笔记模式</h2>
+          <span id="nv-summary" class="nv-summary" role="status" aria-live="polite">共 0 篇 · 普通 0 · 青铜 0 · 黄金 0 · 非凡 0</span>
+        </div>
+      </div>
+      <div class="nv-controls">
+        <label class="nv-control" title="自定义每行显示几个笔记，方便快速浏览">
+          <span>每行</span>
+          <select id="nv-density" aria-label="每行显示几个笔记（密度）"></select>
+        </label>
+        <label class="nv-control" title="按段位范围筛选笔记（普通 / 青铜 / 黄金 / 非凡）">
+          <span>段位范围</span>
+          <select id="nv-tier-min" aria-label="段位范围：最低段位"></select>
+          <span class="nv-range-sep" aria-hidden="true">–</span>
+          <select id="nv-tier-max" aria-label="段位范围：最高段位"></select>
+        </label>
+        <button id="nv-achievements-btn" class="nv-ach-btn" type="button" aria-label="查看成就" title="查看成就">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4h9v5.2a4.5 4.5 0 01-9 0V4z"/><path d="M7.5 6H4.8v1.8a3 3 0 003 3M16.5 6h2.7v1.8a3 3 0 01-3 3M12 13.7V17M8.8 20h6.4M10 17h4v3"/></svg>
+          <span>成就</span>
+          <b id="nv-ach-count">0/13</b>
+          <em id="nv-ach-score">0 分</em>
+        </button>
+      </div>
+    </header>
+    <div id="nv-scroll" class="nv-scroll" tabindex="-1">
+      <div id="nv-grid" class="nv-grid" role="list" aria-label="笔记快速浏览"></div>
+      <div id="nv-empty" class="nv-empty hidden">
+        <span class="nv-empty-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 016.5 3H18a1.5 1.5 0 011.5 1.5V21l-7.2-4.2L5 21V4.5z"/><path d="M9 8h6M9 11.5h4"/></svg></span>
+        <b id="nv-empty-title">还没有笔记</b>
+        <span id="nv-empty-text">在视频模式解析画面并点「生成笔记」后，笔记会出现在这里。</span>
+        <button id="nv-empty-btn" class="btn btn-ghost sm" type="button">去视频模式</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 底部任务栏：视频模式 / 词表模式 / 笔记模式（纯图标） ================= -->
+  <nav id="task-bar" class="task-bar" role="tablist" aria-label="视频模式、词表模式与笔记模式">
     <div class="task-switch">
       <button class="task-btn is-active" type="button" role="tab" data-app-mode="video" aria-selected="true" aria-label="视频模式" title="视频模式">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="4.5"/><path d="M10.3 9.3l4.9 2.7-4.9 2.7z" fill="currentColor" stroke="none"/></svg>
       </button>
       <button class="task-btn" type="button" role="tab" data-app-mode="lexicon" aria-selected="false" aria-label="词表模式" title="词表模式">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7.5h11M9 12h11M9 16.5h7.5"/><circle cx="4.8" cy="7.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="4.8" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="4.8" cy="16.5" r="1.15" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="task-btn" type="button" role="tab" data-app-mode="notes" aria-selected="false" aria-label="笔记模式" title="笔记模式">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>
       </button>
     </div>
   </nav>
@@ -833,7 +876,27 @@
   </div>
 </div>
 
-<!-- 提示条 -->
+<!-- ================= 成就面板 ================= -->
+<div id="modal-achievements" class="modal ach-modal hidden" role="dialog" aria-modal="true" aria-labelledby="ach-title">
+  <div class="sheet ach-sheet">
+    <header class="sheet-head">
+      <div>
+        <h2 id="ach-title">成就</h2>
+        <span class="ach-head-sub">根据笔记数量，以及青铜 / 黄金 / 非凡段位笔记的获得数量解锁</span>
+      </div>
+      <button class="icon-close" type="button" data-close="achievements" aria-label="关闭成就"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="sheet-body ach-body">
+      <div id="ach-summary" class="ach-summary"></div>
+      <div id="ach-list" class="ach-list" aria-label="成就列表"></div>
+    </div>
+    <footer class="sheet-foot">
+      <span class="ach-foot-note">打开笔记回看多次、听读音并循环洗脑可以提升段位</span>
+      <button class="btn btn-ghost sm" type="button" data-close="achievements">关闭</button>
+    </footer>
+  </div>
+</div>
+
 <!-- ================= 原声选区 / 截取 ================= -->
 <div id="modal-audio" class="modal audio-modal hidden" role="dialog" aria-modal="true" aria-labelledby="audio-title">
   <div class="sheet audio-sheet">
