@@ -40,7 +40,7 @@ import {
   clampAudioRange, captureVideoAudio, isAudioCaptureSupported, sanitizeAudioClips,
 } from './audio-clip.js';
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 const LS_RECENT = 'fl.recent.v1';
 const LS_LEXICON_PREFS = 'fl.lexiconPrefs.v1';
 const LS_AUDIO_PREFS = 'fl.audioPrefs.v1';
@@ -2023,11 +2023,11 @@ function renderAchievementsModal() {
     const c = summary.counts;
     host.innerHTML = `<div class="ach-score"><span>成就点</span><b>${summary.points}</b><small>/ ${summary.totalPoints}</small></div>
       <div class="ach-progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
-      <div class="ach-meta">已解锁 <b>${summary.unlocked}</b> / ${summary.total} 项 · 笔记 <b>${c.total}</b> 篇 · 青铜 <b>${c.bronze}</b> · 黄金 <b>${c.gold}</b> · 非凡 <b>${c.legendary}</b></div>`;
+      <div class="ach-meta">已解锁 <b>${summary.unlocked}</b> / ${summary.total} 项 · 笔记 <b>${c.total}</b> 篇 · 青铜 <b>${c.bronze}</b> · 白银 <b>${c.silver}</b> · 黄金 <b>${c.gold}</b> · 非凡 <b>${c.legendary}</b></div>`;
   }
   if (list) {
     list.innerHTML = summary.list.map((a) => {
-      const ic = a.category === 'notes' ? 'noteAdd' : a.category === 'bronze' ? 'medal' : a.category === 'gold' ? 'trophy' : 'crown';
+      const ic = a.category === 'notes' ? 'noteAdd' : a.category === 'bronze' ? 'medal' : a.category === 'silver' ? 'spark' : a.category === 'gold' ? 'trophy' : 'crown';
       const pct = Math.round(Math.min(1, a.progress) * 100);
       return `<div class="ach-item${a.unlocked ? ' is-unlocked' : ''}" data-ach-id="${esc(a.id)}" data-category="${esc(a.category)}" data-unlocked="${a.unlocked}">
         <span class="ach-ic">${icon(ic)}</span>

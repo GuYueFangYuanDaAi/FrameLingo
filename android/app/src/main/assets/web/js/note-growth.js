@@ -1,16 +1,20 @@
 // 笔记成长与复习激励的纯数据逻辑（无 DOM 依赖，可在 Node 里直接测试）：
-// - 浏览 / 读音计数与段位（普通 → 青铜 5+ → 黄金 10+ → 非凡 30+）
+// - 浏览 / 读音计数与段位（普通 → 青铜 5+ → 白银 15+ → 黄金 30+ → 非凡 50+）
 // - 笔记模式（快速浏览）的密度与段位范围筛选偏好
-// - 成就系统（笔记数量、青铜 / 黄金 / 非凡段位笔记数量）
+// - 成就系统（笔记数量、青铜 / 白银 / 黄金 / 非凡段位笔记数量）
 
-export const NOTE_TIER_THRESHOLDS = { bronze: 5, gold: 10, legendary: 30 };
+export const NOTE_TIER_THRESHOLDS = { bronze: 5, silver: 15, gold: 30, legendary: 50 };
 
 export const NOTE_TIER_DEFS = [
   { id: 'none', label: '普通', rank: 0, minViews: 0, icon: 'note', blurb: '普通笔记框；继续回看与听读音，点亮段位' },
-  { id: 'bronze', label: '青铜', rank: 1, minViews: 5, icon: 'medal', blurb: '打开浏览满 5 次：铜色边框与徽章' },
-  { id: 'gold', label: '黄金', rank: 2, minViews: 10, icon: 'trophy', blurb: '打开浏览满 10 次：金色渐变框、星饰与光晕' },
-  { id: 'legendary', label: '非凡', rank: 3, minViews: 30, icon: 'crown', blurb: '打开浏览满 30 次：多彩流光边框与最丰富层次' },
+  { id: 'bronze', label: '青铜', rank: 1, minViews: 5, icon: 'medal', blurb: '打开浏览满 5 次：熔铜边框、底部熔光与火焰徽记' },
+  { id: 'silver', label: '白银', rank: 2, minViews: 15, icon: 'spark', blurb: '打开浏览满 15 次：淬火银边、冷银熔光与银焰徽记' },
+  { id: 'gold', label: '黄金', rank: 3, minViews: 30, icon: 'trophy', blurb: '打开浏览满 30 次：炽金熔边、熔光闪烁与金焰徽记' },
+  { id: 'legendary', label: '非凡', rank: 4, minViews: 50, icon: 'crown', blurb: '打开浏览满 50 次：多彩等离子熔边、凤凰彩焰与熔光脉冲' },
 ];
+
+/** 最高段位序号（普通 0 … 非凡 4），用于偏好 / 筛选上限。 */
+export const NOTE_TIER_MAX_RANK = NOTE_TIER_DEFS.length - 1;
 
 export const NOTE_DENSITY_MIN = 1;
 export const NOTE_DENSITY_MAX = 6;
@@ -26,12 +30,16 @@ export const ACHIEVEMENT_DEFS = [
   { id: 'bronze_1', category: 'bronze', title: '青铜启程', description: '获得 1 篇青铜段位笔记（浏览 5 次以上）', metric: 'bronze', target: 1, points: 15 },
   { id: 'bronze_3', category: 'bronze', title: '青铜收藏家', description: '获得 3 篇青铜段位笔记', metric: 'bronze', target: 3, points: 25 },
   { id: 'bronze_10', category: 'bronze', title: '青铜方阵', description: '获得 10 篇青铜段位笔记', metric: 'bronze', target: 10, points: 50 },
+  // 白银段位数量
+  { id: 'silver_1', category: 'silver', title: '白银启程', description: '获得 1 篇白银段位笔记（浏览 15 次以上）', metric: 'silver', target: 1, points: 20 },
+  { id: 'silver_3', category: 'silver', title: '白银收藏家', description: '获得 3 篇白银段位笔记', metric: 'silver', target: 3, points: 35 },
+  { id: 'silver_10', category: 'silver', title: '白银方阵', description: '获得 10 篇白银段位笔记', metric: 'silver', target: 10, points: 60 },
   // 黄金段位数量
-  { id: 'gold_1', category: 'gold', title: '黄金徽章', description: '获得 1 篇黄金段位笔记（浏览 10 次以上）', metric: 'gold', target: 1, points: 25 },
+  { id: 'gold_1', category: 'gold', title: '黄金徽章', description: '获得 1 篇黄金段位笔记（浏览 30 次以上）', metric: 'gold', target: 1, points: 25 },
   { id: 'gold_3', category: 'gold', title: '黄金讲师', description: '获得 3 篇黄金段位笔记', metric: 'gold', target: 3, points: 45 },
   { id: 'gold_10', category: 'gold', title: '黄金殿堂', description: '获得 10 篇黄金段位笔记', metric: 'gold', target: 10, points: 80 },
   // 非凡段位数量
-  { id: 'legendary_1', category: 'legendary', title: '非凡一刻', description: '获得 1 篇非凡段位笔记（浏览 30 次以上）', metric: 'legendary', target: 1, points: 40 },
+  { id: 'legendary_1', category: 'legendary', title: '非凡一刻', description: '获得 1 篇非凡段位笔记（浏览 50 次以上）', metric: 'legendary', target: 1, points: 40 },
   { id: 'legendary_3', category: 'legendary', title: '非凡导师', description: '获得 3 篇非凡段位笔记', metric: 'legendary', target: 3, points: 70 },
   { id: 'legendary_10', category: 'legendary', title: '非凡传奇', description: '获得 10 篇非凡段位笔记', metric: 'legendary', target: 10, points: 120 },
 ];
@@ -51,11 +59,12 @@ export function tierDef(tierId) {
   return NOTE_TIER_DEFS.find((t) => t.id === tierId) || NOTE_TIER_DEFS[0];
 }
 
-/** 浏览次数 → 段位 id（5 / 10 / 30 均含边界）。 */
+/** 浏览次数 → 段位 id（5 / 15 / 30 / 50 均含边界）。 */
 export function noteTier(viewCount) {
   const n = sanitizeNoteCount(viewCount);
   if (n >= NOTE_TIER_THRESHOLDS.legendary) return 'legendary';
   if (n >= NOTE_TIER_THRESHOLDS.gold) return 'gold';
+  if (n >= NOTE_TIER_THRESHOLDS.silver) return 'silver';
   if (n >= NOTE_TIER_THRESHOLDS.bronze) return 'bronze';
   return 'none';
 }
@@ -77,7 +86,7 @@ export function noteGrowth(note) {
   return { views, listens, tier, rank: def.rank, tierDef: def, toNext: viewsToNextTier(views) };
 }
 
-/** 规整快速浏览偏好：每行 1–6 篇；段位范围 0（普通）–3（非凡），下限 ≤ 上限。 */
+/** 规整快速浏览偏好：每行 1–6 篇；段位范围 0（普通）–4（非凡），下限 ≤ 上限。 */
 export function normalizeNotesViewPrefs(raw, defaultCols = 4) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const fallback = Math.min(NOTE_DENSITY_MAX, Math.max(NOTE_DENSITY_MIN, Math.round(Number(defaultCols) || 4)));
@@ -87,15 +96,15 @@ export function normalizeNotesViewPrefs(raw, defaultCols = 4) {
   let tierMin = Number(r.tierMin);
   let tierMax = Number(r.tierMax);
   tierMin = Number.isFinite(tierMin) ? Math.round(tierMin) : 0;
-  tierMax = Number.isFinite(tierMax) ? Math.round(tierMax) : 3;
-  tierMin = Math.min(3, Math.max(0, tierMin));
-  tierMax = Math.min(3, Math.max(0, tierMax));
+  tierMax = Number.isFinite(tierMax) ? Math.round(tierMax) : NOTE_TIER_MAX_RANK;
+  tierMin = Math.min(NOTE_TIER_MAX_RANK, Math.max(0, tierMin));
+  tierMax = Math.min(NOTE_TIER_MAX_RANK, Math.max(0, tierMax));
   if (tierMin > tierMax) { const t = tierMin; tierMin = tierMax; tierMax = t; }
   return { cols, tierMin, tierMax };
 }
 
 export function tierCounts(notes = []) {
-  const out = { none: 0, bronze: 0, gold: 0, legendary: 0, total: 0 };
+  const out = { none: 0, bronze: 0, silver: 0, gold: 0, legendary: 0, total: 0 };
   for (const note of Array.isArray(notes) ? notes : []) {
     if (!note || typeof note !== 'object') continue;
     const tier = noteTier(note.viewCount);
@@ -106,11 +115,11 @@ export function tierCounts(notes = []) {
 }
 
 /** 段位范围筛选（含两端；上下限倒置时自动交换；非法值按普通–非凡处理）。 */
-export function filterNotesByTierRange(notes = [], tierMin = 0, tierMax = 3) {
+export function filterNotesByTierRange(notes = [], tierMin = 0, tierMax = NOTE_TIER_MAX_RANK) {
   let lo = Number.isFinite(Number(tierMin)) ? Math.round(Number(tierMin)) : 0;
-  let hi = Number.isFinite(Number(tierMax)) ? Math.round(Number(tierMax)) : 3;
-  lo = Math.min(3, Math.max(0, lo));
-  hi = Math.min(3, Math.max(0, hi));
+  let hi = Number.isFinite(Number(tierMax)) ? Math.round(Number(tierMax)) : NOTE_TIER_MAX_RANK;
+  lo = Math.min(NOTE_TIER_MAX_RANK, Math.max(0, lo));
+  hi = Math.min(NOTE_TIER_MAX_RANK, Math.max(0, hi));
   if (lo > hi) { const t = lo; lo = hi; hi = t; }
   return (Array.isArray(notes) ? notes : []).filter((note) => {
     if (!note || typeof note !== 'object') return false;
@@ -138,6 +147,7 @@ export function noteExcerpt(content, max = 84) {
 function metricValue(metric, counts) {
   if (metric === 'notes') return counts.total;
   if (metric === 'bronze') return counts.bronze;
+  if (metric === 'silver') return counts.silver;
   if (metric === 'gold') return counts.gold;
   if (metric === 'legendary') return counts.legendary;
   return 0;

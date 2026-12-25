@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>帧语 FrameLingo · 笔记段位边框风格候选</title>
+<link rel="stylesheet" href="../../public/styles.css">
+<link rel="stylesheet" href="variants.css">
+</head>
+<body class="tf-body">
+<div id="stage"></div>
+<script>
+const ICONS = {
+  medal: '<circle cx="12" cy="14.2" r="5.2"/><path d="M8.6 9.6L6.2 3.2h4.9L12 6.6l.9-3.4h4.9l-2.4 6.4"/><path d="M12 11.8l.9 1.9 2.1.3-1.5 1.5.4 2.1-1.9-1-1.9 1 .4-2.1-1.5-1.5 2.1-.3.9-1.9z"/>',
+  trophy: '<path d="M7.5 4h9v5.2a4.5 4.5 0 01-9 0V4z"/><path d="M7.5 6H4.8v1.8a3 3 0 003 3M16.5 6h2.7v1.8a3 3 0 01-3 3M12 13.7V17M8.8 20h6.4M10 17h4v3"/>',
+  crown: '<path d="M4 8.2l4.1 3.1L12 4.8l3.9 6.5L20 8.2l-1.7 10.2H5.7L4 8.2z"/><path d="M5.7 18.4h12.6"/>',
+  eye: '<path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 010 6"/>',
+  note: '<path d="M5 4.5A1.5 1.5 0 016.5 3H18a1.5 1.5 0 011.5 1.5V21l-7.2-4.2L5 21V4.5z"/><path d="M9 8h6M9 11.5h4"/>',
+};
+const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+
+const VARIANTS = [
+  { id: 'a', file: 'a-metalwork', name: '鎏金浮雕', en: 'METALWORK PLAQUE', desc: '金属牌匾：多层倒角边框 + 角部铆钉包角 + 顶部宝石铆钉，沿边金属反光；非凡档换成黑曜石底 + 多彩流光宝石。', tags: ['金属倒角', '铆钉包角', '宝石镶嵌'] },
+  { id: 'b', file: 'b-astrolabe', name: '星轨仪', en: 'ASTROLABE ORBIT', desc: '天体星盘：同心轨道细环 + 四角圆弧轨道 + 星点 / 月牙 / 星芒，层层扩展成星盘；非凡档带星云、彗星扫光与色相流动。', tags: ['轨道环', '星芒月牙', '星云辉光'] },
+  { id: 'c', file: 'c-prism-glass', name: '棱镜玻璃', en: 'PRISM CUT GLASS', desc: '切面玻璃：斜向玻璃高光 + 三角切面角饰 + 双层斜面倒角与折射边；非凡档为全息镭射切面、流动棱镜光带与虹彩边框。', tags: ['玻璃切面', '斜向高光', '镭射虹彩'] },
+  { id: 'd', file: 'd-ink-seal', name: '东云朱印', en: 'INK SCROLL & SEAL', desc: '东方卷轴：双线细框 + 回纹角饰 + 装订线，右上角段位印章逐级换色（铜 / 金 / 御朱印）；非凡档金粉洒落、朱印呼吸辉光。', tags: ['双线画框', '回纹角饰', '朱印落款'] },
+  { id: 'e', file: 'e-neon-hud', name: '霓虹仪表', en: 'NEON HUD', desc: '战术 HUD：切角面板 + 双层框线 + 角括号 + 顶部指示灯 / 刻度，光条沿边扫描；非凡档旋转彩虹能量环 + 镭射指示灯。', tags: ['切角面板', '角括号', '扫描光条'] },
+  { id: 'f', file: 'f-ember-forge', name: '熔金余烬', en: 'EMBER FORGE', desc: '熔炉余烬：底部熔光向上升腾 + 火星飘散 + 内层炽热线，右上角火焰徽记；非凡档多彩等离子底边、凤凰火焰与彩色熔边。', tags: ['底部熔光', '火星飘散', '火焰徽记'] },
+];
+
+const TIERS = [
+  { tier: 'none', label: '普通', glyph: '', iconName: '', title: '今晚的月色真美', excerpt: '月が綺麗ですね。今晚月色真美，含蓄地表达心意。', tags: ['#日语N2', '#台词', '#含蓄'], views: 3, listens: 1, source: '月が綺麗ですね.mp4', time: '2 小时前' },
+  { tier: 'bronze', label: '青铜', glyph: '铜', iconName: 'medal', title: '真是败给你了', excerpt: '参ったな。真是败给你了，带着无奈又宠溺的语气。', tags: ['#口语', '#常用表达'], views: 7, listens: 4, source: '東京ラブストーリー.mp4', time: '昨天' },
+  { tier: 'gold', label: '黄金', glyph: '金', iconName: 'trophy', title: '先别急着下结论', excerpt: "Don't jump to conclusions. 先别急着下结论，听完再说。", tags: ['#英语四级', '#地道表达'], views: 16, listens: 9, source: 'The.Long.Goodbye.mp4', time: '3 天前' },
+  { tier: 'legendary', label: '非凡', glyph: '非凡', iconName: 'crown', title: '这个说法很地道', excerpt: "That's a really natural way to put it. 母语者常这么说。", tags: ['#日语N1', '#精读', '#语感'], views: 42, listens: 26, source: '大豆田とわ子.mp4', time: '上周' },
+];
+
+function makeThumb(i) {
+  const c = document.createElement('canvas'); c.width = 640; c.height = 360;
+  const x = c.getContext('2d');
+  const pals = [
+    { a: '#0e1c26', b: '#1f3d4c', c: '#5f8d9b', glow: '#fff1d6', hill: '#0a141b' },
+    { a: '#2a1208', b: '#7a3414', c: '#e89a4d', glow: '#ffe4b0', hill: '#160a05' },
+    { a: '#151007', b: '#5a3e10', c: '#f2c15a', glow: '#fff4c8', hill: '#0d0a05' },
+    { a: '#090a20', b: '#2b1650', c: '#7b3fb0', glow: '#ffd9ec', hill: '#070611' },
+  ];
+  const p = pals[i % 4];
+  const sky = x.createLinearGradient(0, 0, 0, 360); sky.addColorStop(0, p.a); sky.addColorStop(0.55, p.b); sky.addColorStop(1, p.c);
+  x.fillStyle = sky; x.fillRect(0, 0, 640, 360);
+  // 光晕
+  const gx = 440 - i * 50, gy = 120;
+  const glow = x.createRadialGradient(gx, gy, 4, gx, gy, 150); glow.addColorStop(0, p.glow); glow.addColorStop(0.22, p.glow + 'cc'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = glow; x.fillRect(0, 0, 640, 360);
+  x.fillStyle = p.glow; x.beginPath(); x.arc(gx, gy, 26, 0, Math.PI * 2); x.fill();
+  // 云带
+  x.globalAlpha = 0.18; x.fillStyle = '#ffffff';
+  x.beginPath(); x.ellipse(160 + i * 20, 96, 120, 12, -0.08, 0, Math.PI * 2); x.fill();
+  x.beginPath(); x.ellipse(500 - i * 15, 170, 150, 9, 0.06, 0, Math.PI * 2); x.fill();
+  x.globalAlpha = 1;
+  // 两层山丘 / 城市轮廓
+  x.fillStyle = p.hill; x.globalAlpha = 0.82;
+  x.beginPath(); x.moveTo(0, 300); x.lineTo(90, 240); x.lineTo(170, 280); x.lineTo(250, 225); x.lineTo(340, 290); x.lineTo(430, 250); x.lineTo(520, 292); x.lineTo(640, 248); x.lineTo(640, 360); x.lineTo(0, 360); x.closePath(); x.fill();
+  x.globalAlpha = 1; x.fillStyle = '#05070b';
+  x.beginPath(); x.moveTo(0, 330); x.quadraticCurveTo(160, 300, 320, 332); x.quadraticCurveTo(480, 356, 640, 318); x.lineTo(640, 360); x.lineTo(0, 360); x.closePath(); x.fill();
+  // 窗灯
+  x.fillStyle = 'rgba(255,226,160,.75)';
+  for (let k = 0; k < 14; k += 1) { const wx = 40 + ((k * 97 + i * 53) % 560), wy = 316 + ((k * 31) % 24); x.fillRect(wx, wy, 4, 3); }
+  // 暗角
+  const vg = x.createRadialGradient(320, 180, 120, 320, 180, 400); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)');
+  x.fillStyle = vg; x.fillRect(0, 0, 640, 360);
+  // 台词字幕
+  const subs = ['月が綺麗ですね。', '参ったな、本当に。', "Don't jump to conclusions.", 'それ、すごく自然な言い方だね。'];
+  x.font = '600 26px "Microsoft YaHei", "Noto Sans SC", "PingFang SC", sans-serif';
+  const text = subs[i % 4]; const tw = x.measureText(text).width;
+  x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(320 - tw / 2 - 16, 316, tw + 32, 34);
+  x.fillStyle = '#ffffff'; x.textBaseline = 'middle'; x.fillText(text, 320 - tw / 2, 334);
+  return c.toDataURL('image/jpeg', 0.9);
+}
+
+function cardHTML(t, img, idx) {
+  const badgeIcon = t.iconName ? icon(t.iconName) : '';
+  return `<article class="nv-card tier-${t.tier}" data-tier="${t.tier}">
+    <span class="nv-frame" aria-hidden="true"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><b class="g1" data-glyph="${t.glyph}"></b><b class="g2" data-glyph="${t.glyph}"></b></span>
+    <button class="nv-open" type="button">
+      <span class="nv-thumb">
+        <img src="${img}" alt="">
+        <span class="nv-tier-badge tier-${t.tier}">${badgeIcon}<span>${t.label}</span></span>
+      </span>
+      <span class="nv-body">
+        <span class="nv-title">${t.title}</span>
+        <span class="nv-excerpt">${t.excerpt}</span>
+        <span class="nv-tags">${t.tags.map((x) => `<span>${x}</span>`).join('')}</span>
+        <span class="nv-meta">
+          <span class="nv-stat nv-stat-views">${icon('eye')}<span>浏览 ${t.views}</span></span>
+          <span class="nv-stat nv-stat-listens${t.listens > 0 ? ' is-on' : ''}">${icon('speaker')}<span>读音 ${t.listens}</span></span>
+        </span>
+        <span class="nv-foot"><span class="nv-source">${t.source}</span><span class="nv-time">${t.time}</span></span>
+      </span>
+    </button>
+  </article>`;
+}
+
+const only = new URLSearchParams(location.search).get('v');
+const list = only ? VARIANTS.filter((v) => v.id === only) : VARIANTS;
+const thumbs = [0, 1, 2, 3].map(makeThumb);
+const stage = document.getElementById('stage');
+if (!only) {
+  stage.insertAdjacentHTML('beforebegin', `<header class="tf-top"><h1>帧语 · 笔记段位边框风格候选</h1><p>6 版风格 × 4 个段位（普通 / 青铜 / 黄金 / 非凡），同一份笔记内容与缩略图对比；选定后按该方案落地到笔记模式。</p></header>`);
+}
+stage.innerHTML = list.map((v) => `
+  <section class="tf-block" data-variant="${v.id}" id="v-${v.id}">
+    <div class="tf-meta">
+      <span class="tf-letter">${v.id.toUpperCase()}</span>
+      <div class="tf-meta-text">
+        <h2>方案 ${v.id.toUpperCase()} · ${v.name} <em>${v.en}</em></h2>
+        <p>${v.desc}</p>
+        <div class="tf-tags">${v.tags.map((x) => `<span>${x}</span>`).join('')}</div>
+      </div>
+    </div>
+    <div class="nv-grid tf-grid" style="--nv-cols:4" data-cols="4">
+      ${TIERS.map((t, i) => cardHTML(t, thumbs[i], i)).join('')}
+    </div>
+  </section>`).join('');
+</script>
+</body>
+</html>

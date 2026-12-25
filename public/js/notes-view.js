@@ -1,11 +1,11 @@
 // 笔记模式（快速浏览）视图：
 // - 可自定义「每行显示 N 篇笔记」密度（1–6 列，保存在 fl.notesView.v1）
-// - 按段位范围（普通 / 青铜 / 黄金 / 非凡）筛选；卡片显示浏览次数与读音听取次数
-// - 不同段位使用不同方框（普通 → 青铜 → 黄金 → 非凡 逐级增加层次与色彩）
+// - 按段位范围（普通 / 青铜 / 白银 / 黄金 / 非凡）筛选；卡片显示浏览次数与读音听取次数
+// - 不同段位使用不同方框（普通 → 青铜 → 白银 → 黄金 → 非凡 逐级增加层次与色彩）
 // - 顶部展示成就进度并可打开成就面板
 import { $, esc, icon, truncate, relativeTime } from './util.js';
 import {
-  NOTES_VIEW_PREFS_KEY, NOTE_TIER_DEFS, tierDef, noteTier, normalizeNotesViewPrefs,
+  NOTES_VIEW_PREFS_KEY, NOTE_TIER_DEFS, NOTE_TIER_MAX_RANK, tierDef, noteTier, normalizeNotesViewPrefs,
   filterNotesByTierRange, tierCounts, achievementSummary, noteExcerpt, noteGrowth,
   NOTE_DENSITY_MIN, NOTE_DENSITY_MAX,
 } from './note-growth.js';
@@ -88,7 +88,7 @@ export class NotesView {
     });
     e.tierMin?.addEventListener('change', () => {
       let n = Math.round(Number(e.tierMin.value) || 0);
-      n = Math.min(3, Math.max(0, n));
+      n = Math.min(NOTE_TIER_MAX_RANK, Math.max(0, n));
       let max = this.prefs.tierMax;
       if (n > max) max = n;
       this.prefs = normalizeNotesViewPrefs({ ...this.prefs, tierMin: n, tierMax: max }, this.defaultCols);
@@ -98,7 +98,7 @@ export class NotesView {
     });
     e.tierMax?.addEventListener('change', () => {
       let n = Math.round(Number(e.tierMax.value) || 0);
-      n = Math.min(3, Math.max(0, n));
+      n = Math.min(NOTE_TIER_MAX_RANK, Math.max(0, n));
       let min = this.prefs.tierMin;
       if (n < min) min = n;
       this.prefs = normalizeNotesViewPrefs({ ...this.prefs, tierMin: min, tierMax: n }, this.defaultCols);
@@ -115,7 +115,7 @@ export class NotesView {
     });
     e.emptyBtn?.addEventListener('click', () => {
       if (!this.notes.length) { this.onGoVideo(); return; }
-      this.prefs = normalizeNotesViewPrefs({ ...this.prefs, tierMin: 0, tierMax: 3 }, this.defaultCols);
+      this.prefs = normalizeNotesViewPrefs({ ...this.prefs, tierMin: 0, tierMax: NOTE_TIER_MAX_RANK }, this.defaultCols);
       this.savePrefs();
       this.applyControlValues();
       this.render();
@@ -167,7 +167,9 @@ export class NotesView {
     const listens = growth.listens;
     const tierBadgeIcon = growth.tier === 'none' ? '' : icon(def.icon);
     const aria = `${title}，${def.label}段位，浏览 ${views} 次，读音 ${listens} 次`;
+    const frame = growth.tier === 'none' ? '' : '<span class="nv-frame" aria-hidden="true"><b class="g1"></b><b class="g2"></b></span>';
     return `<article class="nv-card tier-${growth.tier}" data-note-id="${esc(note.id)}" data-tier="${growth.tier}" data-views="${views}" data-listens="${listens}" role="listitem">
+      ${frame}
       <button class="nv-open" type="button" data-nv-action="open" aria-label="${esc(aria)}">
         <span class="nv-thumb">
           ${img ? `<img src="${esc(img)}" alt="" loading="lazy" draggable="false">` : `<span class="nv-thumb-empty">${icon('note')}</span>`}
@@ -202,7 +204,7 @@ export class NotesView {
 
     if (e.summary) {
       const filtered = visible.length !== counts.total ? ` · 当前显示 ${visible.length} 篇` : '';
-      e.summary.textContent = `共 ${counts.total} 篇 · 普通 ${counts.none} · 青铜 ${counts.bronze} · 黄金 ${counts.gold} · 非凡 ${counts.legendary}${filtered}`;
+      e.summary.textContent = `共 ${counts.total} 篇 · 普通 ${counts.none} · 青铜 ${counts.bronze} · 白银 ${counts.silver} · 黄金 ${counts.gold} · 非凡 ${counts.legendary}${filtered}`;
     }
     if (e.achCount) e.achCount.textContent = `${summary.unlocked}/${summary.total}`;
     if (e.achScore) e.achScore.textContent = `${summary.points} 分`;

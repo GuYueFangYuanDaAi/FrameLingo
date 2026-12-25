@@ -2121,19 +2121,23 @@ body.in-notes .task-bar { background: #07090d; border-top-color: rgba(255, 255, 
 .nv-empty span:not(.nv-empty-ic) { max-width: 38ch; font-size: 13px; line-height: 1.7; }
 .nv-empty .btn { margin-top: 6px; }
 
-/* ---- 笔记卡片（默认：普通框） ---- */
+/* ---- 笔记卡片（默认：普通框 —— 熔金余烬 F 版） ---- */
 .nv-card {
-  position: relative; min-width: 0; border-radius: 18px; overflow: hidden; isolation: isolate;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.052), rgba(255, 255, 255, 0.022));
+  position: relative; min-width: 0; border-radius: 16px; overflow: hidden; isolation: isolate;
+  border: 1px solid rgba(160, 138, 122, 0.15);
+  background:
+    radial-gradient(1.2px 1.2px at 22% 82%, rgba(255, 190, 150, 0.28), transparent),
+    radial-gradient(1px 1px at 72% 90%, rgba(255, 190, 150, 0.2), transparent),
+    linear-gradient(174deg, #16120f 0%, #0e0c0b 55%, #0a0909 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 226, 200, 0.05);
   transition: transform 0.18s var(--ease), box-shadow 0.2s, border-color 0.2s;
 }
 .nv-card:hover { transform: translateY(-2px); border-color: var(--line-2); box-shadow: 0 18px 34px -24px rgba(0, 0, 0, 0.9); }
 .nv-open {
-  -webkit-appearance: none; appearance: none; display: flex; flex-direction: column; align-items: stretch;
+  -webkit-appearance: none; appearance: none; position: relative; z-index: 1; display: flex; flex-direction: column; align-items: stretch;
   width: 100%; height: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
-.nv-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 17px; }
+.nv-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 15px; }
 .nv-thumb { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; background: #11141a; overflow: hidden; }
 .nv-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.35s var(--ease); }
 .nv-card:hover .nv-thumb img { transform: scale(1.03); }
@@ -2159,6 +2163,10 @@ body.in-notes .task-bar { background: #07090d; border-top-color: rgba(255, 255, 
 .nv-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; padding-top: 3px; font-size: 10px; line-height: 1.4; color: rgba(244, 242, 236, 0.38); }
 .nv-source, .nv-time { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* 装饰层：底部熔光条（.g1）+ 右上火焰徽记（.g2）；仅非普通档由 notes-view.js 输出 */
+.nv-card .nv-frame { position: absolute; inset: 0; z-index: 6; pointer-events: none; border-radius: inherit; }
+.nv-card .nv-frame > b { position: absolute; display: block; font-style: normal; line-height: 1; }
+
 /* 密度：高密度时收起次要信息，保持快速浏览 */
 .nv-grid[data-cols="5"] .nv-excerpt, .nv-grid[data-cols="6"] .nv-excerpt,
 .nv-grid[data-cols="6"] .nv-tags, .nv-grid[data-cols="6"] .nv-foot { display: none; }
@@ -2169,47 +2177,222 @@ body.in-notes .task-bar { background: #07090d; border-top-color: rgba(255, 255, 
 .nv-grid[data-cols="6"] .nv-stat { padding: 0 5px; }
 .nv-grid[data-cols="6"] .nv-tier-badge { top: 5px; left: 5px; height: 20px; padding: 0 6px; font-size: 9.5px; }
 
-/* ---- 段位方框：普通 → 青铜 → 黄金 → 非凡（层次与色彩逐级增加） ---- */
-/* 青铜：铜色边框 + 内层细线 + 暖铜渐变底 */
+/* ---- 段位方框 · 熔金余烬（Ember Forge）：底部熔光 → 金橙熔边 → 多彩等离子，热度逐级升高 ---- */
+/* 青铜：炭底 + 底部熔铜光 + 内层炽热线 + 底部熔光条 + 右上火焰 + 稀疏火星 */
 .nv-card[data-tier="bronze"] {
-  border-color: rgba(207, 137, 86, 0.72);
-  background: linear-gradient(162deg, rgba(112, 60, 30, 0.42), rgba(30, 22, 17, 0.92) 46%, rgba(17, 15, 14, 0.96));
-  box-shadow: inset 0 0 0 1px rgba(255, 210, 168, 0.08), 0 14px 28px -22px rgba(190, 112, 54, 0.7);
+  border-color: rgba(214, 112, 52, 0.76);
+  background:
+    radial-gradient(120% 72% at 50% 112%, rgba(255, 110, 40, 0.38), transparent 62%),
+    radial-gradient(80% 50% at 100% 0%, rgba(255, 150, 70, 0.16), transparent 60%),
+    linear-gradient(172deg, #24160f 0%, #140f0c 50%, #0d0b0a 100%);
+  box-shadow: inset 0 0 22px -8px rgba(255, 110, 40, 0.5), 0 14px 28px -20px rgba(255, 90, 30, 0.75);
 }
-.nv-card[data-tier="bronze"]::before { content: ''; position: absolute; inset: 4px; z-index: 1; border-radius: 13px; border: 1px solid rgba(255, 202, 152, 0.12); pointer-events: none; }
-.nv-tier-badge.tier-bronze { background: linear-gradient(135deg, #6e3b1d, #c77a43); border-color: rgba(255, 196, 140, 0.58); color: #fff3e4; box-shadow: 0 2px 10px -4px rgba(190, 105, 45, 0.8); }
-.nv-card[data-tier="bronze"] .nv-stat-views { color: #f1c09a; border-color: rgba(241, 192, 154, 0.2); }
+.nv-card[data-tier="bronze"]::before {
+  content: ''; position: absolute; inset: 5px; z-index: 2; border-radius: 12px; pointer-events: none;
+  border: 1px solid rgba(255, 150, 90, 0.22);
+  box-shadow: inset 0 -10px 16px -12px rgba(255, 110, 40, 0.75), inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.nv-card[data-tier="bronze"]::after {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit;
+  background:
+    radial-gradient(1.6px 1.6px at 22% 86%, #ffb060, transparent),
+    radial-gradient(1.2px 1.2px at 58% 92%, #ff8a3c, transparent),
+    radial-gradient(1.4px 1.4px at 80% 78%, #ffc070, transparent);
+  animation: nvEmbers 6s linear infinite; opacity: 0.85;
+}
+.nv-card[data-tier="bronze"] .nv-thumb::before {
+  content: ''; display: block; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: linear-gradient(0deg, rgba(255, 110, 40, 0.34) 0%, rgba(255, 140, 60, 0.12) 18%, transparent 36%);
+}
+.nv-card[data-tier="bronze"] .nv-tier-badge {
+  background: linear-gradient(135deg, #7a2e12, #ff8a3c 55%, #c2541c); border-color: rgba(255, 190, 130, 0.68); color: #1c0c04;
+  box-shadow: inset 0 1px 0 rgba(255, 220, 180, 0.4), 0 0 14px -3px rgba(255, 110, 40, 0.85);
+}
+.nv-card[data-tier="bronze"] .nv-stat-views { color: #ffc08a; border-color: rgba(255, 176, 120, 0.28); background: rgba(255, 110, 40, 0.12); }
 
-/* 黄金：金色渐变描边 + 内层金环 + 星饰 + 光晕 + 暖金底 */
+/* 白银：淬火银光 —— 冷银熔边 + 银白内层炽热线 + 银蓝底光 + 银蓝火星 + 银焰徽记 */
+.nv-card[data-tier="silver"] {
+  border: 1.5px solid transparent;
+  background:
+    radial-gradient(115% 72% at 50% 112%, rgba(150, 200, 255, 0.36), transparent 62%) padding-box,
+    radial-gradient(70% 45% at 0% 0%, rgba(235, 244, 255, 0.18), transparent 60%) padding-box,
+    linear-gradient(172deg, #202733 0%, #12161d 52%, #0b0d11 100%) padding-box,
+    linear-gradient(135deg, #f6fbff, #9fb4cc 28%, #ffffff 50%, #7e93ad 74%, #e6f1ff) border-box;
+  box-shadow:
+    inset 0 0 26px -8px rgba(160, 200, 255, 0.44),
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 18px 34px -18px rgba(140, 180, 230, 0.52),
+    0 0 28px -12px rgba(190, 220, 255, 0.7);
+}
+.nv-card[data-tier="silver"]::before {
+  content: ''; position: absolute; inset: 5px; z-index: 2; border-radius: 11px; pointer-events: none;
+  border: 1px solid rgba(208, 228, 250, 0.34);
+  box-shadow: inset 0 -12px 18px -14px rgba(150, 200, 255, 0.85), inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+.nv-card[data-tier="silver"]::after {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit;
+  background:
+    radial-gradient(1.7px 1.7px at 18% 88%, #e8f4ff, transparent),
+    radial-gradient(1.3px 1.3px at 40% 93%, #a9c8f0, transparent),
+    radial-gradient(1.6px 1.6px at 62% 85%, #ffffff, transparent),
+    radial-gradient(1.3px 1.3px at 84% 91%, #b8d4ff, transparent);
+  animation: nvEmbers 5.6s linear infinite;
+}
+.nv-card[data-tier="silver"] .nv-thumb::before {
+  content: ''; display: block; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background:
+    linear-gradient(0deg, rgba(140, 190, 255, 0.36) 0%, rgba(180, 215, 255, 0.14) 17%, transparent 34%),
+    linear-gradient(110deg, transparent 40%, rgba(238, 247, 255, 0.2) 50%, transparent 60%);
+  animation: nvFlicker 2.8s ease-in-out infinite alternate;
+}
+.nv-card[data-tier="silver"] .nv-tier-badge {
+  background: linear-gradient(135deg, #4f5f74, #dfeaf6 48%, #8fa4bd); border-color: #f2f8ff; color: #142030;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 0 16px -2px rgba(170, 210, 255, 0.85);
+}
+.nv-card[data-tier="silver"] .nv-title { color: #f2f7ff; text-shadow: 0 0 14px rgba(160, 200, 255, 0.3); }
+.nv-card[data-tier="silver"] .nv-stat-views { color: #d6e6fa; border-color: rgba(206, 226, 250, 0.34); background: rgba(150, 190, 240, 0.13); }
+
+/* 黄金：炽金熔边 + 呼吸熔光 + 双层内炽热线 + 火焰徽记 + 密集火星 + 扫光 */
 .nv-card[data-tier="gold"] {
   border: 1.5px solid transparent;
   background:
-    linear-gradient(162deg, rgba(54, 41, 15, 0.96), rgba(20, 18, 13, 0.97) 55%, rgba(14, 14, 12, 0.98)) padding-box,
-    linear-gradient(138deg, #f8de8f, #a06d20 36%, #ffe9ad 58%, #b88026 82%, #f3d27f) border-box;
-  box-shadow: inset 0 0 0 1px rgba(255, 230, 160, 0.1), 0 0 0 1px rgba(255, 214, 126, 0.12), 0 16px 30px -20px rgba(255, 192, 84, 0.5);
+    radial-gradient(115% 72% at 50% 112%, rgba(255, 150, 40, 0.46), transparent 62%) padding-box,
+    radial-gradient(70% 45% at 0% 0%, rgba(255, 214, 120, 0.2), transparent 60%) padding-box,
+    linear-gradient(172deg, #2e1d0c 0%, #170f09 52%, #0d0b09 100%) padding-box,
+    linear-gradient(135deg, #ffe9a0, #ff8a2a 30%, #ffd76a 52%, #c95a14 76%, #ffe08a) border-box;
+  box-shadow:
+    inset 0 0 28px -8px rgba(255, 150, 40, 0.5),
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 18px 34px -18px rgba(255, 120, 30, 0.6),
+    0 0 28px -12px rgba(255, 170, 60, 0.7);
 }
-.nv-card[data-tier="gold"]::before { content: '✦'; position: absolute; top: 7px; right: 10px; z-index: 3; font-size: 12px; line-height: 1; color: #ffe29a; text-shadow: 0 0 9px rgba(255, 206, 110, 0.9); pointer-events: none; }
-.nv-card[data-tier="gold"]::after { content: ''; position: absolute; inset: 4px; z-index: 1; border-radius: 13px; border: 1px solid rgba(255, 226, 154, 0.2); pointer-events: none; }
-.nv-tier-badge.tier-gold { background: linear-gradient(135deg, #8f6014, #ffd772 52%, #a8751a); border-color: rgba(255, 238, 180, 0.78); color: #2a1b02; box-shadow: 0 2px 14px -4px rgba(255, 200, 90, 0.85); }
-.nv-card[data-tier="gold"] .nv-title { color: #fff6dc; }
-.nv-card[data-tier="gold"] .nv-stat-views { color: #ffe29a; border-color: rgba(255, 226, 154, 0.26); background: rgba(255, 214, 120, 0.09); }
+.nv-card[data-tier="gold"]::before {
+  content: ''; position: absolute; inset: 5px; z-index: 2; border-radius: 11px; pointer-events: none;
+  border: 1px solid rgba(255, 200, 110, 0.3);
+  box-shadow: inset 0 -14px 20px -14px rgba(255, 140, 40, 0.85), inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+.nv-card[data-tier="gold"]::after {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit;
+  background:
+    radial-gradient(1.8px 1.8px at 16% 88%, #ffd070, transparent),
+    radial-gradient(1.4px 1.4px at 36% 94%, #ff9a3c, transparent),
+    radial-gradient(1.6px 1.6px at 58% 84%, #ffe090, transparent),
+    radial-gradient(1.3px 1.3px at 76% 92%, #ff8a3c, transparent),
+    radial-gradient(1.8px 1.8px at 90% 80%, #ffc060, transparent);
+  animation: nvEmbers 5.2s linear infinite;
+}
+.nv-card[data-tier="gold"] .nv-thumb::before {
+  content: ''; display: block; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background:
+    linear-gradient(0deg, rgba(255, 120, 30, 0.46) 0%, rgba(255, 160, 60, 0.2) 16%, transparent 36%),
+    linear-gradient(110deg, transparent 40%, rgba(255, 236, 180, 0.2) 50%, transparent 60%);
+  animation: nvFlicker 2.4s ease-in-out infinite alternate;
+}
+.nv-card[data-tier="gold"] .nv-tier-badge {
+  background: linear-gradient(135deg, #b85f12, #ffcf5c 48%, #ff8a2a); border-color: #fff0b8; color: #231102;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.6), 0 0 16px -2px rgba(255, 150, 50, 0.9);
+}
+.nv-card[data-tier="gold"] .nv-title { color: #fff2d8; text-shadow: 0 0 14px rgba(255, 160, 60, 0.3); }
+.nv-card[data-tier="gold"] .nv-stat-views { color: #ffd27a; border-color: rgba(255, 210, 122, 0.32); background: rgba(255, 150, 50, 0.12); }
 
-/* 非凡：多彩流光描边 + 内层双线 + 星饰 + 极光底 + 扫光动画 */
+/* 非凡：多彩熔边 + 多彩等离子底边 + 凤凰火焰 + 蓝紫火星 + 熔光脉冲 */
 .nv-card[data-tier="legendary"] {
   border: 2px solid transparent;
   background:
-    linear-gradient(162deg, rgba(45, 28, 64, 0.96), rgba(14, 20, 30, 0.97) 48%, rgba(16, 27, 32, 0.97)) padding-box,
-    conic-gradient(from 140deg, #ffd36e, #ff7a59, #c17dff, #5ad4ff, #7bf0c2, #ffd36e) border-box;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09), 0 20px 38px -20px rgba(160, 104, 255, 0.62), 0 0 28px -12px rgba(255, 150, 100, 0.6);
+    radial-gradient(120% 76% at 50% 114%, rgba(255, 80, 60, 0.52), transparent 60%) padding-box,
+    radial-gradient(70% 60% at 0% 0%, rgba(120, 120, 255, 0.3), transparent 62%) padding-box,
+    radial-gradient(60% 50% at 100% 10%, rgba(255, 180, 80, 0.22), transparent 60%) padding-box,
+    linear-gradient(172deg, #1c1022 0%, #0e0b13 50%, #0a080c 100%) padding-box,
+    conic-gradient(from 160deg, #fff3b0, #ffb347, #ff5e3a, #ff3d8b, #b06bff, #5ad4ff, #ffd76e, #fff3b0) border-box;
+  box-shadow:
+    inset 0 0 36px -10px rgba(255, 100, 60, 0.5),
+    0 0 0 1px rgba(255, 210, 170, 0.18),
+    0 24px 46px -18px rgba(200, 60, 110, 0.62),
+    0 0 34px -10px rgba(255, 110, 70, 0.65),
+    0 0 60px -20px rgba(130, 100, 255, 0.62);
+  animation: nvAuraPulse 3.8s ease-in-out infinite alternate;
 }
-.nv-card[data-tier="legendary"]::before { content: '✦'; position: absolute; top: 6px; right: 9px; z-index: 3; font-size: 14px; line-height: 1; color: #ffecb0; text-shadow: 0 0 10px rgba(255, 190, 120, 0.95), 0 0 20px rgba(160, 120, 255, 0.7); pointer-events: none; }
-.nv-card[data-tier="legendary"]::after { content: ''; position: absolute; inset: 4px; z-index: 1; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 22px -12px rgba(180, 220, 255, 0.35); pointer-events: none; }
-.nv-card[data-tier="legendary"] .nv-thumb::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(112deg, transparent 34%, rgba(255, 255, 255, 0.22) 50%, transparent 66%); transform: translateX(-130%); animation: nvShimmer 4.4s ease-in-out infinite; }
-@keyframes nvShimmer { 0%, 55% { transform: translateX(-130%); } 100% { transform: translateX(130%); } }
-.nv-tier-badge.tier-legendary { background: linear-gradient(120deg, #ffb347, #ff6f91 45%, #9b7bff 76%, #5ed7ff); border-color: rgba(255, 255, 255, 0.7); color: #170b26; box-shadow: 0 2px 16px -3px rgba(255, 140, 120, 0.75); }
-.nv-card[data-tier="legendary"] .nv-title { color: #fff6ea; text-shadow: 0 0 18px rgba(255, 190, 140, 0.25); }
-.nv-card[data-tier="legendary"] .nv-stat-views { color: #ffd9c2; border-color: rgba(255, 190, 150, 0.3); background: rgba(255, 142, 104, 0.11); }
-.nv-card[data-tier="legendary"] .nv-stat-listens.is-on { color: #9af1e2; border-color: rgba(124, 220, 210, 0.36); background: rgba(124, 201, 184, 0.12); }
+.nv-card[data-tier="legendary"]::before {
+  content: ''; position: absolute; inset: 6px; z-index: 2; border-radius: 10px; pointer-events: none;
+  border: 1px solid rgba(255, 225, 190, 0.26);
+  box-shadow: inset 0 -18px 24px -16px rgba(255, 110, 60, 0.9), inset 0 0 22px -8px rgba(140, 190, 255, 0.4);
+}
+.nv-card[data-tier="legendary"]::after {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit;
+  background:
+    radial-gradient(2px 2px at 12% 90%, #ffe08a, transparent),
+    radial-gradient(1.5px 1.5px at 26% 84%, #ff7a6a, transparent),
+    radial-gradient(1.8px 1.8px at 44% 94%, #9fe3ff, transparent),
+    radial-gradient(1.4px 1.4px at 60% 82%, #ffd070, transparent),
+    radial-gradient(2px 2px at 74% 92%, #ff8ad0, transparent),
+    radial-gradient(1.5px 1.5px at 88% 78%, #b9a0ff, transparent);
+  animation: nvEmbers 4.4s linear infinite;
+}
+.nv-card[data-tier="legendary"] .nv-thumb::before {
+  content: ''; display: block; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background:
+    linear-gradient(0deg, rgba(255, 80, 50, 0.54) 0%, rgba(255, 150, 70, 0.26) 16%, rgba(150, 120, 255, 0.1) 30%, transparent 42%),
+    linear-gradient(110deg, transparent 38%, rgba(255, 244, 224, 0.16) 46%, rgba(160, 220, 255, 0.22) 50%, rgba(255, 170, 230, 0.18) 55%, transparent 64%);
+  animation: nvFlameHaze 3.2s ease-in-out infinite alternate;
+}
+.nv-card[data-tier="legendary"] .nv-tier-badge {
+  background: linear-gradient(120deg, #ffe27a, #ff6a5e 32%, #ff4fa3 58%, #9b7bff 84%, #5ad4ff);
+  border-color: rgba(255, 255, 255, 0.8); color: #170a16;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 2px 18px -2px rgba(255, 90, 110, 0.9);
+}
+.nv-card[data-tier="legendary"] .nv-title { color: #fff5e8; text-shadow: 0 0 18px rgba(255, 160, 110, 0.42); }
+.nv-card[data-tier="legendary"] .nv-stat-views { color: #ffe0cc; border-color: rgba(255, 196, 160, 0.36); background: rgba(255, 130, 100, 0.14); }
+.nv-card[data-tier="legendary"] .nv-stat-listens.is-on { color: #a6f3f0; border-color: rgba(130, 226, 232, 0.4); background: rgba(100, 200, 220, 0.14); }
+
+/* 装饰件基础几何（所有非普通档共用，金 / 非凡档再覆盖尺寸与配色）：底部熔光条 + 火焰徽记 */
+.nv-card:not([data-tier="none"]) .nv-frame > .g1 {
+  bottom: 0; left: 50%; width: 72%; height: 2px; transform: translateX(-50%); border-radius: 2px 2px 0 0;
+  background: linear-gradient(90deg, transparent, #ff8a3c 25%, #ffc870 50%, #ff8a3c 75%, transparent);
+  box-shadow: 0 0 12px rgba(255, 110, 40, 0.9), 0 -4px 16px -4px rgba(255, 110, 40, 0.7);
+  animation: nvFlicker 1.8s ease-in-out infinite alternate;
+}
+.nv-card:not([data-tier="none"]) .nv-frame > .g2 {
+  top: 10px; right: 12px; width: 11px; height: 11px; border-radius: 0 50% 50% 50%; transform: rotate(45deg);
+  background: linear-gradient(180deg, #fff3b0, #ff8a2a 55%, #e0430f);
+  box-shadow: 0 0 12px rgba(255, 120, 40, 0.85);
+  animation: nvFlame 2.2s ease-in-out infinite alternate;
+}
+.nv-card[data-tier="silver"] .nv-frame > .g1 {
+  height: 2.5px; width: 75%;
+  background: linear-gradient(90deg, transparent, #9fc0e8 20%, #f4fbff 50%, #9fc0e8 80%, transparent);
+  box-shadow: 0 0 14px rgba(170, 210, 255, 0.95), 0 -5px 18px -4px rgba(140, 190, 255, 0.75);
+}
+.nv-card[data-tier="silver"] .nv-frame > .g2 {
+  width: 12.5px; height: 12.5px; top: 10.5px; right: 12.5px;
+  background: linear-gradient(180deg, #ffffff, #cfe4ff 45%, #7ea6e0 82%, #3e66a8);
+  box-shadow: 0 0 14px rgba(180, 215, 255, 0.95), 0 0 24px -6px rgba(130, 180, 255, 0.8);
+}
+.nv-card[data-tier="gold"] .nv-frame > .g1 {
+  height: 3px; width: 78%;
+  background: linear-gradient(90deg, transparent, #ff9a3c 18%, #ffe08a 50%, #ff9a3c 82%, transparent);
+  box-shadow: 0 0 14px rgba(255, 150, 50, 0.95), 0 -5px 18px -4px rgba(255, 130, 40, 0.75);
+}
+.nv-card[data-tier="gold"] .nv-frame > .g2 {
+  width: 14px; height: 14px; top: 11px; right: 13px;
+  background: linear-gradient(180deg, #fff8d0, #ffd35e 45%, #ff7a22 80%, #d43c0c);
+  box-shadow: 0 0 14px rgba(255, 170, 60, 0.95), 0 0 24px -6px rgba(255, 120, 40, 0.8);
+}
+.nv-card[data-tier="legendary"] .nv-frame > .g1 {
+  height: 3px; width: 84%;
+  background: linear-gradient(90deg, transparent, #ffd76e 14%, #ff7a6a 34%, #ff5fb0 52%, #9b7bff 70%, #5ad4ff 86%, transparent);
+  box-shadow: 0 0 14px rgba(255, 130, 130, 0.95), 0 0 24px -6px rgba(150, 130, 255, 0.85);
+}
+.nv-card[data-tier="legendary"] .nv-frame > .g2 {
+  width: 17px; height: 17px; top: 12px; right: 14px;
+  background: conic-gradient(from 200deg, #fff8d0, #ffd76e, #ff6a6a, #ff4fa3, #9b7bff, #5ad4ff, #fff8d0);
+  box-shadow: 0 0 16px rgba(255, 140, 140, 0.95), 0 0 28px -6px rgba(150, 130, 255, 0.9);
+  animation: nvFlame 2s ease-in-out infinite alternate;
+}
+@keyframes nvEmbers { 0% { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; opacity: 0.9; } 50% { opacity: 0.55; } 100% { background-position: 0 -120px, 0 -90px, 0 -140px, 0 -100px, 0 -80px, 0 -110px; opacity: 0.9; } }
+@keyframes nvFlicker { 0% { opacity: 0.72; filter: brightness(0.94); } 100% { opacity: 1; filter: brightness(1.16); } }
+@keyframes nvFlame { 0% { transform: rotate(45deg) scale(0.94); filter: brightness(0.95); } 100% { transform: rotate(45deg) scale(1.12); filter: brightness(1.22); } }
+@keyframes nvFlameHaze { 0% { opacity: 0.78; } 100% { opacity: 1; } }
+@keyframes nvAuraPulse { 0% { filter: brightness(0.96) saturate(0.96); } 100% { filter: brightness(1.08) saturate(1.12); } }
 
 /* ---- 成就弹窗 ---- */
 .ach-sheet { width: min(660px, 100%); }
@@ -2229,6 +2412,7 @@ body.in-notes .task-bar { background: #07090d; border-top-color: rgba(255, 255, 
 .ach-ic { flex: none; width: 36px; height: 36px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); color: var(--dim); }
 .ach-item.is-unlocked .ach-ic { color: var(--accent-2); border-color: var(--accent-line); background: var(--accent-soft); }
 .ach-item[data-category="bronze"].is-unlocked .ach-ic { color: #f1c09a; border-color: rgba(207, 137, 86, 0.45); background: rgba(207, 137, 86, 0.14); }
+.ach-item[data-category="silver"].is-unlocked .ach-ic { color: #dbe9fb; border-color: rgba(180, 206, 240, 0.45); background: rgba(160, 196, 240, 0.14); }
 .ach-item[data-category="gold"].is-unlocked .ach-ic { color: #ffe29a; border-color: rgba(255, 214, 126, 0.45); background: rgba(255, 206, 100, 0.12); }
 .ach-item[data-category="legendary"].is-unlocked .ach-ic { color: #ffd0e0; border-color: rgba(193, 125, 255, 0.45); background: linear-gradient(135deg, rgba(255, 150, 110, 0.2), rgba(150, 120, 255, 0.2)); }
 .ach-ic .ic { width: 19px; height: 19px; }
@@ -2279,7 +2463,7 @@ body.in-notes .task-bar { background: #07090d; border-top-color: rgba(255, 255, 
 }
 @media (prefers-reduced-motion: reduce) {
   .nv-card { transition: none; }
-  .nv-card[data-tier="legendary"] .nv-thumb::before { animation: none; display: none; }
+  .nv-card, .nv-card *, .nv-card *::before, .nv-card *::after { animation: none !important; }
   .nv-card:hover { transform: none; }
   .nv-card:hover .nv-thumb img { transform: none; }
 }
