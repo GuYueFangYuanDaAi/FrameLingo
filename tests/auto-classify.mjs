@@ -122,6 +122,15 @@ async function main() {
       assert.equal(EP.extractEpisodeCode('剧名.第3集.mp4'), 'E03');
       assert.equal(EP.extractEpisodeCode('Show.EP03.srt'), 'E03');
       assert.equal(EP.extractEpisodeCode('Show.E3.srt'), 'E03');
+      // 季标记 + 集号但省略 E：Sousou no Frieren S2 08.mkv → S02E08
+      assert.equal(EP.extractEpisodeCode('Sousou no Frieren S2 08.mkv'), 'S02E08');
+      assert.equal(EP.extractEpisodeCode('Sousou no Frieren S2 - 08.mkv'), 'S02E08');
+      assert.equal(EP.extractEpisodeCode('Show.S02.08.1080p.mp4'), 'S02E08');
+      assert.equal(EP.extractEpisodeCode('Show Season 2 08.mkv'), 'S02E08');
+      assert.equal(EP.extractEpisodeCode('Show_S1_3.mkv'), 'S01E03');
+      assert.equal(EP.extractEpisodeCode('Show S2 1080p.mkv'), null, '分辨率数字不误判为集号');
+      assert.equal(EP.extractEpisodeCode('Show S2 2024.mkv'), null, '年份不误判为集号');
+      assert.equal(EP.extractEpisodeCode('Sousou no Frieren S2.mkv'), null, '只有季号没有集号时不识别');
       assert.equal(EP.extractEpisodeCode('random.movie.2024.mp4'), null);
       assert.equal(EP.extractEpisodeCode(''), null);
       assert.equal(EP.episodeCodesMatch('S01E03', 'S01E03'), true);
@@ -148,6 +157,12 @@ async function main() {
       const none = EP.matchEpisodeSubtitles('Show.S02E09.mp4', [{ name: 'Show.S01E03.srt' }, { name: 'notes.srt' }]);
       assert.equal(none.kept.length, 0);
       assert.equal(none.dropped.length, 2);
+      // 真实命名回归：视频「Sousou no Frieren S2 08.mkv」+ S02E01…S02E10 字幕 → 只留 S02E08
+      const frierenSubs = Array.from({ length: 10 }, (_, i) => ({ name: `Sousou_no_Frieren_S02E${String(i + 1).padStart(2, '0')}_JP.srt`, text: 'x' }));
+      const fr = EP.matchEpisodeSubtitles('Sousou no Frieren S2 08.mkv', frierenSubs);
+      assert.equal(fr.code, 'S02E08');
+      assert.deepEqual(fr.kept.map((s) => s.name), ['Sousou_no_Frieren_S02E08_JP.srt']);
+      assert.equal(fr.dropped.length, 9);
     });
 
     // ============================================================
@@ -363,7 +378,55 @@ async function main() {
     });
 
     // ============================================================
-    await step('C4 运行期无脚本错误', async () => {
+    await step('C4 回归「Sousou no Frieren S2 08」命名：S02E01–S02E10 十份字幕只留 S02E08，字幕来源仅 1 项外挂', async () => {
+      const { context, page, errors } = await newPage();
+      currentPage = page;
+      const dir = path.join(TMP_DIR, 'Sousou no Frieren S2 08');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      fs.copyFileSync(DEMO_VIDEO, path.join(dir, 'Sousou no Frieren S2 08.webm'));
+      for (let i = 1; i <= 10; i += 1) {
+        const no = String(i).padStart(2, '0');
+        fs.writeFileSync(path.join(dir, `Sousou_no_Frieren_S02E${no}_JP.srt`), srt([`第 ${i} 集 JP 字幕`]), 'utf8');
+      }
+      await page.goto(app.baseURL + '/', { waitUntil: 'networkidle' });
+      await waitFn(page, () => window.__frameLingo?.state?.view === 'landing', 10000, 'landing');
+      await page.setInputFiles('#input-video-folder', dir);
+      await waitFn(page, () => {
+        const fl = window.__frameLingo;
+        return fl.state.view === 'workspace' && fl.state.video?.name === 'Sousou no Frieren S2 08.webm' && fl.state.externalSubs?.length === 1 && fl.state.cues.length === 1;
+      }, 15000, 'only S02E08 kept');
+      const info = await page.evaluate(() => {
+        const fl = window.__frameLingo;
+        return {
+          folderName: fl.state.video.folderName,
+          subs: fl.state.externalSubs.map((s) => s.name), subName: fl.state.subName,
+          options: Array.from(document.querySelectorAll('#subs-source-select option')).map((o) => o.textContent),
+          toast: document.querySelector('#toasts')?.innerText || '',
+          cue: fl.state.cues[0]?.text || '',
+        };
+      });
+      assert.equal(info.folderName, 'Sousou no Frieren S2 08');
+      assert.deepEqual(info.subs, ['Sousou_no_Frieren_S02E08_JP.srt']);
+      assert.equal(info.subName, 'Sousou_no_Frieren_S02E08_JP.srt');
+      assert.equal(info.options.length, 1, '字幕来源不再列出其它 9 集');
+      assert.match(info.options[0], /外挂字幕：Sousou_no_Frieren_S02E08_JP\.srt/);
+      assert.match(info.toast, /已按 S02E08 匹配 1 份字幕，剔除 9 份不匹配字幕/);
+      assert.match(info.cue, /第 8 集 JP 字幕/);
+      // 追加其它集字幕仍被剔除
+      const otherEp = path.join(TMP_DIR, 'Sousou_no_Frieren_S02E05_JP.srt');
+      fs.writeFileSync(otherEp, srt(['第 5 集 后来添加 应被剔除']), 'utf8');
+      await page.setInputFiles('#input-subs', otherEp);
+      await waitFn(page, () => /均不匹配/.test(document.querySelector('#toasts')?.innerText || ''), 5000, 'other episode rejected');
+      assert.equal(await page.evaluate(() => window.__frameLingo.state.externalSubs.length), 1);
+      await page.screenshot({ path: path.join(SHOT_DIR, 'v221-frieren-s2-08-subtitle-match.png') });
+      assert.deepEqual(errors, [], 'C4 无脚本错误');
+      await context.close();
+      currentPage = null;
+    });
+
+    // ============================================================
+    await step('C5 运行期无脚本错误', async () => {
       const all = errorBuckets.flat();
       assert.deepEqual(all, [], `页面不应出现脚本 / 控制台错误：${all.slice(0, 3).join('\n')}`);
     });

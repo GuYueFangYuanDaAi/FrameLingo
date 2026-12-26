@@ -42,7 +42,7 @@ import {
   clampAudioRange, captureVideoAudio, isAudioCaptureSupported, sanitizeAudioClips,
 } from './audio-clip.js';
 
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.2.1';
 const LS_RECENT = 'fl.recent.v1';
 const LS_LEXICON_PREFS = 'fl.lexiconPrefs.v1';
 const LS_AUDIO_PREFS = 'fl.audioPrefs.v1';

@@ -4,7 +4,7 @@
 
 ```bash
 npm install       # 仅安装开发依赖 playwright-core（运行应用不需要）
-npm test          # 11 套离线端到端测试，共 121 步
+npm test          # 11 套离线端到端测试，共 122 步
 ```
 
 - 测试在随机空闲端口启动临时 `server.mjs`，并启动本机 Mock AI 上游（`tests/mock-ai.mjs`，OpenAI 兼容，不访问外网）。
@@ -21,13 +21,13 @@ npm test          # 11 套离线端到端测试，共 121 步
 | `npm run test:lexicons` | `tests/lexicons.mjs` | 7 |
 | `npm run test:vocab` | `tests/vocab.mjs` | 10 |
 | `npm run test:notes` | `tests/notes-mode.mjs` | 7 |
-| `npm run test:classify` | `tests/auto-classify.mjs` | 4 |
+| `npm run test:classify` | `tests/auto-classify.mjs` | 5 |
 | `npm run test:audio` | `tests/audio.mjs` | 8 |
 | `npm run test:mobile` | `tests/native-sim.mjs` | 19 |
 | `npm run test:embedded` | `tests/embedded-subs.mjs` | 15 |
 | `npm run test:pgs` | `tests/pgs.mjs` | 12 |
 
-最近一次全量结果（v2.2.0）：**11 套 121 步全部通过**。
+最近一次全量结果（v2.2.1）：**11 套 122 步全部通过**。
 
 ## 各套覆盖范围
 
@@ -66,12 +66,13 @@ npm test          # 11 套离线端到端测试，共 121 步
 - N6 手机 390×844：4 张卡片（普通 / 青铜 / 白银 / 黄金）默认 2 列、第一行 2 篇、三按钮任务栏与标题控制栏在屏内、无横向溢出；密度 1 列与 3 列；返回键退出。
 - N7：所有上下文无脚本 / 控制台错误。截图 `v20-notes-01-single-card.png` … `v20-notes-06-mobile-dense.png`。
 
-### 7. `tests/auto-classify.mjs`（4 步）
+### 7. `tests/auto-classify.mjs`（5 步）
 
-- C1 剧集编码模块：`extractEpisodeCode`（S01E03 / s1e3 / S01.E03 / Season 1 Episode 12 / 1x03 / 01X3 / 第1季第3集 / 第3集 / EP03 / E3；无编码返回 null）；`episodeCodesMatch`（E03 可匹配同集 S??E03）；`matchEpisodeSubtitles`（S01E03 从 6 份字幕保留 4 剔除 2；无编码视频全部保留；有编码全部不匹配时全部剔除）。
+- C1 剧集编码模块：`extractEpisodeCode`（S01E03 / s1e3 / S01.E03 / Season 1 Episode 12 / 1x03 / 01X3 / `S2 08` / `S2 - 08` / `S02.08` / `Season 2 08` / `S1_3` / 第1季第3集 / 第3集 / EP03 / E3；无编码及 `S2 1080p` / `S2 2024` / 仅 `S2` 返回 null）；`episodeCodesMatch`（E03 可匹配同集 S??E03）；`matchEpisodeSubtitles`（S01E03 从 6 份字幕保留 4 剔除 2；`Sousou no Frieren S2 08.mkv` 从 `S02E01`–`S02E10` 只保留 `S02E08`；无编码视频全部保留；有编码全部不匹配时全部剔除）。
 - C2 归类模块：`normalizeClassifyPrefs`、`CLASSIFY_PREFS_KEY`、`sanitizeCategory`、`categoryLabel`、`categoryFolderName`（老友记 → 老友记影视；已带影视不叠加；空归类不建子文件夹）、`folderNameFromRelativePath`、`categoriesFromNotes`、`filterNotesByCategory`。
 - C3 桌面端：临时文件夹「老友记」+ `老友记.S01E03.webm` + 5 份外挂字幕 → 只留 3 份 S01E03、剔除 2 份并 toast；`video.folderName = 老友记`、最近观看带归类；追加 `later.S01E05.srt` 被剔除、追加 `later.S01E03.srt` 成功；`createFromAnalysis` 生成 `category=老友记` 笔记且编辑器显示归类；工作区笔记列表归类栏筛选 / 未归类 / 搜索；设置 `#classify-pref-autofolder` 默认关、点击后写入 `fl.classifyPrefs.v1={autoFolder:true}`；笔记模式归类胶囊、`#nv-category` 筛选（全部 / 各归类 / 未归类）、偏好 `fl.notesView.v1.category` 刷新保留、组合筛选空态「这个归类下还没有笔记」与「查看全部归类」重置；截图 `v22-notes-category.png`。
-- C4：所有上下文运行期无脚本 / 控制台错误。
+- C4 真实命名回归：临时文件夹「Sousou no Frieren S2 08」+ `Sousou no Frieren S2 08.webm` + `Sousou_no_Frieren_S02E01_JP.srt` … `S02E10_JP.srt`（10 份）→ `externalSubs` 仅 `S02E08`、`subName`/来源下拉仅 1 项外挂、cues 为「第 8 集 JP 字幕」、toast「已按 S02E08 匹配 1 份字幕，剔除 9 份不匹配字幕」；追加 `Sousou_no_Frieren_S02E05_JP.srt` 被拒（toast 含「均不匹配」，来源仍 1 项）；截图 `v221-frieren-s2-08-subtitle-match.png`。
+- C5：所有上下文运行期无脚本 / 控制台错误。
 
 ### 8. `tests/audio.mjs`（8 步）
 ### 7. `tests/audio.mjs`（8 步）

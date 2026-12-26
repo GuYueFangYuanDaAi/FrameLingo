@@ -6,7 +6,7 @@
 
 - **桌面版**：原生 ES Modules + CSS + Canvas + IndexedDB，零运行时依赖；`node server.mjs` 即可使用。
 - **Android 版**：Java + WebView 壳工程，内置本机回环 HTTP 服务与原生桥，适配 SAF 文件夹、安全区、竖屏 / 横屏与大平板。
-- **当前版本**：v2.2.0（APK `versionCode 11`）
+- **当前版本**：v2.2.1（APK `versionCode 12`）
 
 ![首页](docs/screenshots/landing.png)
 
@@ -16,7 +16,7 @@
 
 - 浏览器能解码的视频（MP4 / WebM / MOV 等）与 Android SAF 文件夹里的视频；打开后可播放、暂停、逐帧、±5 秒、倍速、全屏 / 原生沉浸。
 - **外挂字幕**：`SRT / VTT`。桌面可随视频一起选择（多选全部生效）、拖入，或点「**打开视频文件夹**」自动读取视频所在文件夹里的全部 `.srt` / `.vtt`；Android 扫描视频文件夹时按目录收集每个视频所在文件夹的全部字幕，打开视频时通过原生桥读取并全部加入「字幕来源」选项。排序：同名 `.srt` 优先 → 同名 `.vtt` → 同系列前缀（`视频名.xx.srt` 等）→ 其它字幕（`.srt` 先于 `.vtt`），默认选中第一项，其余可在台词面板顶部「字幕来源」下拉随时切换；切换后画面字幕、台词列表、搜索、偏移与 AI 引用的当前字幕同步更新。
-- **剧集编码自动匹配外部字幕（v2.2）**：视频文件名带 `S01E03` / `s1e3` / `S01.E03` / `Season 1 Episode 3` / `1x03` / `第1季第3集` / `第3集` / `EP03` / `E03` 等编码时，自动只保留编码一致的外部字幕（`E03` 可匹配同集 `S??E03`），不匹配的字幕剔除并 toast 提示；视频名无编码时不筛选；之后追加的外部字幕同样按此过滤。**内封字幕轨（文本 / PGS）不参与该检测。**
+- **剧集编码自动匹配外部字幕（v2.2，v2.2.1 补充 `S2 08` 季 + 集号写法）**：视频文件名带 `S01E03` / `s1e3` / `S01.E03` / `Season 1 Episode 3` / `1x03` / `S2 08` / `S02.08` / `Season 2 08` / `第1季第3集` / `第3集` / `EP03` / `E03` 等编码时，自动只保留编码一致的外部字幕（`E03` 可匹配同集 `S??E03`），不匹配的字幕剔除并 toast 提示；视频名无编码时不筛选；之后追加的外部字幕同样按此过滤。**内封字幕轨（文本 / PGS）不参与该检测。**
 - **内封字幕**：纯 JS 解封器支持 MKV / WebM（EBML）与 MP4 / MOV（ISO BMFF）里的文本轨（SRT / ASS / WebVTT / mov_text），以及 **PGS 图形字幕轨**——PGS 由内置解码器直接解码并按视频显示区域叠加渲染，不依赖系统播放器字幕能力，AI 解析截帧时也会把当前 PGS 合成进截图。
 - 台词面板支持当前句高亮、列表跳转、时间轴标记、字幕偏移校准与字幕来源切换（外挂多字幕 + 内封多轨共存）。
 
@@ -136,6 +136,10 @@ cherish,/ˈtʃerɪʃ/,珍惜；珍爱,动词,四级核心
 | --- | --- |
 | ![笔记归类筛选](docs/screenshots/notes-category.png) | ![手机笔记模式](docs/screenshots/notes-mode-mobile.png) |
 
+| 剧集字幕匹配（Sousou no Frieren S2 08 → 仅保留 S02E08） |
+| --- |
+| ![S2 08 字幕匹配](docs/screenshots/frieren-subtitle-match.png) |
+
 更多截图（测试运行时生成）位于 `tests/screenshots/`，完整说明见 [docs/](docs/)。
 
 ## 快速开始
@@ -155,8 +159,8 @@ node server.mjs
 
 ### Android 版
 
-- 直接安装：下载仓库里的 [`release/FrameLingo-v2.2.0.apk`](release/FrameLingo-v2.2.0.apk) 拷到手机安装（需在系统中允许安装未知来源应用）。应用 ID `com.framelingo.app`，最低 Android 8.0（API 26），目标与编译 SDK 36。APK 为 debug 签名，适合直接安装体验；正式分发请用 Android Studio 生成签名 release 包。
-- 校验：`release/SHA256SUMS.txt`（SHA-256 `6656ef28ddfc0c19807264173d1314686145a20f99f5839dbab679e5db0d67fb`，7,037,628 字节）。
+- 直接安装：下载仓库里的 [`release/FrameLingo-v2.2.1.apk`](release/FrameLingo-v2.2.1.apk) 拷到手机安装（需在系统中允许安装未知来源应用）。应用 ID `com.framelingo.app`，最低 Android 8.0（API 26），目标与编译 SDK 36。APK 为 debug 签名，适合直接安装体验；正式分发请用 Android Studio 生成签名 release 包。
+- 校验：`release/SHA256SUMS.txt`（SHA-256 `189eda4c204e419f24ae364001008420e9c1f74866f9041492482b17752ab3a0`，7,037,792 字节）。
 - 从源码构建：
 
 ```powershell
@@ -260,7 +264,7 @@ npm install
 npm test
 ```
 
-`npm test` 依次运行 **11 套 121 步**离线端到端测试（随机空闲端口 + 本机 Mock AI，不访问外网）：
+`npm test` 依次运行 **11 套 122 步**离线端到端测试（随机空闲端口 + 本机 Mock AI，不访问外网）：
 
 | 套件 | 步数 | 覆盖 |
 | --- | --- | --- |
@@ -270,19 +274,19 @@ npm test
 | `tests/lexicons.mjs` | 7 | 自定义词库解析、IndexedDB v1→v2 升级、CSV 格式提示、模板导入、绑定、屏蔽内置 |
 | `tests/vocab.mjs` | 10 | 词表合并、选择栏过滤、搜索、知识库橙色命中、相关笔记、平板 / 手机适配 |
 | `tests/notes-mode.mjs` | 7 | 笔记模式、浏览 / 读音计数规则、密度 1–6 列、段位范围 0–4、归类偏好、五档熔金余烬方框（含白银）、20 项成就 + 无限笔记分与晋升解锁、手机适配 |
-| `tests/auto-classify.mjs` | 4 | 剧集编码识别与外部字幕匹配（S01E03 等，不符合剔除）、归类与自归类纯函数、桌面端文件夹字幕过滤 + 归类标签 + 列表 / 笔记模式归类筛选 + 自归类开关 |
+| `tests/auto-classify.mjs` | 5 | 剧集编码识别与外部字幕匹配（S01E03 等 + `S2 08` 回归，不符合剔除）、归类与自归类纯函数、桌面端文件夹字幕过滤 + 归类标签 + 列表 / 笔记模式归类筛选 + 自归类开关 |
 | `tests/audio.mjs` | 8 | 原声模块纯函数、带音轨样本、原声循环、截取 + 自动纠错 + WAV、笔记播放 / 循环洗脑 |
 | `tests/native-sim.mjs` | 19 | 移动端 / 原生桥回归（假原生壳 + 真实 Chromium；含同文件夹全部字幕读取与切换、M18 原声旁路同步、M19 自归类到「测试剧集影视」子文件夹） |
 | `tests/embedded-subs.mjs` | 15 | 内封字幕解封器单元 + Chromium 端到端 |
 | `tests/pgs.mjs` | 12 | PGS 解码器单元 + 叠加显示 / 截帧合成 / 平板触控 |
 
-当前结果：**121 步全部通过**。单独运行可用 `npm run test:smoke`、`test:modes`、`test:profiles`、`test:lexicons`、`test:vocab`、`test:notes`、`test:classify`、`test:audio`、`test:mobile`、`test:embedded`、`test:pgs`。详见 [docs/TESTING.md](docs/TESTING.md)。
+当前结果：**122 步全部通过**。单独运行可用 `npm run test:smoke`、`test:modes`、`test:profiles`、`test:lexicons`、`test:vocab`、`test:notes`、`test:classify`、`test:audio`、`test:mobile`、`test:embedded`、`test:pgs`。详见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 版本与文档
 
-- 当前版本：**v2.2.0**（`package.json`、`APP_VERSION`、Android `versionName '2.2.0'` / `versionCode 11`）
+- 当前版本：**v2.2.1**（`package.json`、`APP_VERSION`、Android `versionName '2.2.1'` / `versionCode 12`）
 - OpenCode Go 自有 User-Agent：`framelingo/2.2`（浏览器代理）与 `framelingo-android/2.2`（Android 原生桥）
-- APK：`release/FrameLingo-v2.2.0.apk`，7,037,628 字节，构建时间 2026-12-26 19:21:41，SHA-256 `6656ef28ddfc0c19807264173d1314686145a20f99f5839dbab679e5db0d67fb`
+- APK：`release/FrameLingo-v2.2.1.apk`，7,037,792 字节，构建时间 2026-12-26 19:58:08，SHA-256 `189eda4c204e419f24ae364001008420e9c1f74866f9041492482b17752ab3a0`
 - 更新日志：[docs/CHANGELOG.md](docs/CHANGELOG.md)（v1.0 → v2.2）
 - 架构与数据说明：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - 测试说明：[docs/TESTING.md](docs/TESTING.md)

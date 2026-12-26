@@ -1,6 +1,8 @@
 // 剧集编码识别与外部字幕匹配（纯函数，可在 Node 中直接测试）。
-// 例：视频「Show.S01E03.1080p.mp4」只保留文件名里同样带 S01E03 / 1x03 / 第 3 集等编码的外部字幕；
-// 不匹配的自导入字幕会被剔除。内封字幕轨不经过这里（由 embedded-subs 单独探测）。
+// 例：视频「Show.S01E03.1080p.mp4」或「Sousou no Frieren S2 08.mkv」只保留文件名里同样带
+// S02E08 / S2 08 / 1x03 / 第 8 集等编码的外部字幕；不匹配的自导入字幕会被剔除。
+// 内封字幕轨不经过这里（由 embedded-subs 单独探测）。
+// v2.2.1：补充「季标记 + 分隔符 + 集号（省略 E）」写法，如 S2 08 / S2 - 08 / S02.08 / Season 2 08。
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -15,6 +17,9 @@ export function extractEpisodeCode(name) {
   if (m) return `S${pad2(Number(m[1]))}E${pad2(Number(m[2]))}`;
   // 1x03 / 01x03
   m = base.match(/(?:^|[^a-z0-9])(\d{1,2})\s*[x×]\s*(\d{1,3})(?![0-9])/i);
+  if (m) return `S${pad2(Number(m[1]))}E${pad2(Number(m[2]))}`;
+  // S2 08 / S02.08 / S2 - 08 / Season 2 08（有季标记，集号前省略 E；如「Sousou no Frieren S2 08」）
+  m = base.match(/(?:^|[^a-z0-9])s(?:eason)?[\s._-]*(\d{1,2})[\s._-]+(?:ep?[\s._-]*)?(\d{1,3})(?![0-9])/i);
   if (m) return `S${pad2(Number(m[1]))}E${pad2(Number(m[2]))}`;
   // 第 1 季 第 3 集 / 第 1 季 第 3 话 / 第 3 集
   const sm = base.match(/第\s*(\d{1,2})\s*季/);
