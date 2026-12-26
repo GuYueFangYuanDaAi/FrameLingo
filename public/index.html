@@ -378,6 +378,10 @@
             <input id="input-notes-import" type="file" accept=".json,application/json" hidden>
           </div>
           <div id="notes-folder-bar" class="notes-folder-bar" hidden></div>
+          <div id="notes-category-bar" class="notes-category-bar" hidden>
+            <span>归类</span>
+            <select id="notes-category-filter" class="notes-category-select" aria-label="按归类筛选笔记" title="按归类（视频所在文件夹名）筛选笔记"></select>
+          </div>
           <div id="notes-list" class="notes-list"></div>
         </section>
       </div>
@@ -470,10 +474,14 @@
           <span class="nv-range-sep" aria-hidden="true">–</span>
           <select id="nv-tier-max" aria-label="段位范围：最高段位"></select>
         </label>
+        <label class="nv-control" title="按视频所在文件夹名（归类）筛选笔记">
+          <span>归类</span>
+          <select id="nv-category" aria-label="按归类筛选笔记"></select>
+        </label>
         <button id="nv-achievements-btn" class="nv-ach-btn" type="button" aria-label="查看成就" title="查看成就">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4h9v5.2a4.5 4.5 0 01-9 0V4z"/><path d="M7.5 6H4.8v1.8a3 3 0 003 3M16.5 6h2.7v1.8a3 3 0 01-3 3M12 13.7V17M8.8 20h6.4M10 17h4v3"/></svg>
           <span>成就</span>
-          <b id="nv-ach-count">0/16</b>
+          <b id="nv-ach-count">0/20</b>
           <em id="nv-ach-score">0 分</em>
         </button>
       </div>
@@ -605,6 +613,15 @@
             <span>按声音能量裁掉首尾静音、向真实发声位置扩展，修正不精确的字幕时间；可随时手动调整选区</span>
           </div>
           <button id="audio-pref-autotrim" class="lex-switch" type="button" role="switch" aria-checked="true" aria-label="原声自动纠错"><i></i></button>
+        </div>
+      </div>
+      <div class="audio-prefs" id="classify-prefs">
+        <div class="audio-pref-row">
+          <div class="audio-pref-text">
+            <b>自归类笔记到文件夹</b>
+            <span>笔记始终按视频所在文件夹名打上归类标签；开启后，Android 版写入笔记文件夹时会自动创建「〈视频文件夹名〉影视」子文件夹，把对应影视作品的笔记与原声都放进去（关闭则写回根目录）</span>
+          </div>
+          <button id="classify-pref-autofolder" class="lex-switch" type="button" role="switch" aria-checked="false" aria-label="自归类笔记到文件夹"><i></i></button>
         </div>
       </div>
       <label class="form-field">
@@ -757,6 +774,10 @@
           <label class="ne-label" for="ne-title">标题</label>
           <input id="ne-title" class="ne-title-input" type="text" maxlength="80" placeholder="给这条笔记起个名字" autocomplete="off">
         </div>
+        <div id="ne-category-row" class="ne-category-row" hidden>
+          <span class="ne-label">归类</span>
+          <span id="ne-category" class="ne-category-chip"></span>
+        </div>
         <div>
           <label class="ne-label" for="ne-tags">标签</label>
           <input id="ne-tags" class="ne-tags-input" type="text" maxlength="120" placeholder="日语, 台词" autocomplete="off">
@@ -882,7 +903,7 @@
     <header class="sheet-head">
       <div>
         <h2 id="ach-title">成就</h2>
-        <span class="ach-head-sub">根据笔记数量，以及青铜 / 白银 / 黄金 / 非凡段位笔记的获得数量解锁</span>
+        <span class="ach-head-sub">根据笔记数量（1 / 5 / 20 / 50 / 100 / 200 / 500 / 1000 篇），以及青铜 / 白银 / 黄金 / 非凡段位笔记的获得数量解锁；每生成一篇笔记还额外 +1 成就点，不设上限</span>
       </div>
       <button class="icon-close" type="button" data-close="achievements" aria-label="关闭成就"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </header>
@@ -891,7 +912,7 @@
       <div id="ach-list" class="ach-list" aria-label="成就列表"></div>
     </div>
     <footer class="sheet-foot">
-      <span class="ach-foot-note">打开笔记回看多次、听读音并循环洗脑可以提升段位</span>
+      <span class="ach-foot-note">每篇笔记 +1 成就点（不设上限）；打开笔记回看多次、听读音并循环洗脑可以提升段位</span>
       <button class="btn btn-ghost sm" type="button" data-close="achievements">关闭</button>
     </footer>
   </div>

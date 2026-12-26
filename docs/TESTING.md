@@ -4,7 +4,7 @@
 
 ```bash
 npm install       # 仅安装开发依赖 playwright-core（运行应用不需要）
-npm test          # 10 套离线端到端测试，共 116 步
+npm test          # 11 套离线端到端测试，共 121 步
 ```
 
 - 测试在随机空闲端口启动临时 `server.mjs`，并启动本机 Mock AI 上游（`tests/mock-ai.mjs`，OpenAI 兼容，不访问外网）。
@@ -21,12 +21,13 @@ npm test          # 10 套离线端到端测试，共 116 步
 | `npm run test:lexicons` | `tests/lexicons.mjs` | 7 |
 | `npm run test:vocab` | `tests/vocab.mjs` | 10 |
 | `npm run test:notes` | `tests/notes-mode.mjs` | 7 |
+| `npm run test:classify` | `tests/auto-classify.mjs` | 4 |
 | `npm run test:audio` | `tests/audio.mjs` | 8 |
-| `npm run test:mobile` | `tests/native-sim.mjs` | 18 |
+| `npm run test:mobile` | `tests/native-sim.mjs` | 19 |
 | `npm run test:embedded` | `tests/embedded-subs.mjs` | 15 |
 | `npm run test:pgs` | `tests/pgs.mjs` | 12 |
 
-最近一次全量结果（v2.1.0）：**10 套 116 步全部通过**。
+最近一次全量结果（v2.2.0）：**11 套 121 步全部通过**。
 
 ## 各套覆盖范围
 
@@ -55,16 +56,24 @@ npm test          # 10 套离线端到端测试，共 116 步
 
 词表合并与搜索定位（精确 / 前缀 / 子串 / 读音）、选择栏选项与按单词表过滤（全部 / 内置 / 自定义词库 / 回退 / 空词库忽略）、黑纸白字多列网格虚拟滚动（桌面 5 列 / 平板 3 列 / 手机 2 列）、顶部选择栏布局、搜索与报错、两篇 AI 笔记的橙色知识库命中、相关笔记面板与笔记浏览、返回键 / Esc 链路、屏蔽内置词表后的选择栏与适配、删除笔记后的实时同步。
 
-### 6. `tests/notes-mode.mjs`（7 步，v2.1 五档版）
+### 6. `tests/notes-mode.mjs`（7 步，v2.2 成就笔记分 / 归类偏好）
 
-- N1 模块：五档 `NOTE_TIER_DEFS`（普通 0 / 青铜 1 / 白银 2 / 黄金 3 / 非凡 4）与阈值 **5 / 15 / 30 / 50**（含边界与非法值：0–4 普通、5–14 青铜、15–29 白银、30–49 黄金、50+ 非凡）；`viewsToNextTier`（0→5、5→10、14→1、15→15、29→1、30→20、49→1、50→0）；密度偏好规整（1–6 列 / 段位范围 0–4 / 倒置交换 / 越界夹到 4）；`tierCounts` 含白银；`filterNotesByTierRange`（青铜 + 白银、只看白银、青铜–黄金、倒置交换为青铜–非凡、两端）；16 项成就与成就点（6 篇样本解锁 6 项 130/735；3 篇青铜 50 分；3 篇白银解锁 `silver_1`/`silver_3` 65 分；50 篇 150 分）；`noteExcerpt`。
-- N2 入口与空状态：三模式任务栏、笔记模式空态、密度 1–6 列（桌面默认 4）、五档段位下拉（值 0–4，默认普通–非凡）、初始汇总含白银与成就 `0/16`、密度改 2 刷新保留、返回键退出、去视频模式。
-- N3 计数规则：真实 `createFromAnalysis` 带 0.45s 原声笔记（首次会话 `fresh=true` 不计浏览 / 读音）；笔记模式普通框 浏览 0 / 读音 0、成就 1/16 10 分；点卡片回看浏览 +1、播放读音 +1、循环洗脑 +1、等一次回卷后 ≥3；刷新持久化；段位筛选空态与恢复。
-- N4 段位方框 / 密度 / 范围：10 篇种子（五档各 2：普通 0·4 / 青铜 5·14 / 白银 15·29 / 黄金 30·49 / 非凡 50·65 浏览）；汇总「共 10 篇 · 普通 2 · 青铜 2 · 白银 2 · 黄金 2 · 非凡 2」、成就 6/16 130 分；**五档熔金余烬计算样式**逐级不同（普通无装饰层 / 伪元素；青铜 `::before` 1px 内线 + `::after` `nvEmbers` 火星 + `.g1` 2px 熔光条 + `.g2` 11px 铜焰；白银冷银渐变边 + `nvFlicker` + `.g1` 2.5px 银白条 + `.g2` 12.5px 银焰 + 独立徽章配色；黄金金橙渐变边 + `nvFlicker` + `.g1` 3px / `.g2` 14px 金焰；非凡 `conic-gradient` 多彩熔边 + 极光内辉 + 多层外发光 + `nvAuraPulse` 脉冲 + `nvFlameHaze` 热浪 + `.g1` 3px 多彩条 / `.g2` 17px 彩焰；五档签名互不相同、四非普通档徽章文字色 4 种互异）；密度 6 / 2 列与高密度收摘要；密度 5 + 范围 1–2（青铜–白银）刷新保留 4 篇；范围 0–4 全部 10 篇、0–0、4–4、4–1 交换与上下限互约；恢复。
-- N5 成就面板：10 篇 → 130/735、解锁 6 项（`notes_1, notes_5, bronze_1, silver_1, gold_1, legendary_1`）；16 项含 3 项白银成就与独立 `spark` 图标着色；未解锁进度青铜收藏家 2/3、白银收藏家 2/3、知识收藏家 10/20；Esc / 返回键 / 关闭按钮；4 次浏览笔记打开后晋升青铜并 toast 解锁「青铜收藏家」+ 晋升提示；汇总 普通 1 / 青铜 3 / 白银 2 / 黄金 2 / 非凡 2、成就 7/16、155 分并刷新持久化（`{cols:4,tierMin:0,tierMax:4}`）。
+- N1 模块：五档 `NOTE_TIER_DEFS`（普通 0 / 青铜 1 / 白银 2 / 黄金 3 / 非凡 4）与阈值 5 / 15 / 30 / 50 边界、`viewsToNextTier`；密度 / 段位范围 0–4 / 归类偏好规整（40 字、非法字符、`__none__`）；`tierCounts`、`filterNotesByTierRange`；**20 项成就 / 1735 定义分 + 每篇笔记 +1 不限分**（6 篇样本 136 = 130 + 6；3 篇青铜 53；3 篇白银 68；50 篇 200；100 篇 350、200 篇 600、500 篇 1150、1000 篇 2150、1234 篇 2384）；`noteExcerpt`。
+- N2 入口与空状态：三模式任务栏、笔记模式空态、密度 1–6 列（桌面默认 4）、五档段位下拉（值 0–4，默认普通–非凡）、初始汇总含白银与成就 `0/20`、密度改 2 刷新保留、返回键退出、去视频模式。
+- N3 计数规则：真实 `createFromAnalysis` 带 0.45s 原声笔记（首次会话 `fresh=true` 不计浏览 / 读音）；笔记模式普通框 浏览 0 / 读音 0、成就 1/20、11 分（10 成就 + 1 笔记分）；点卡片回看浏览 +1、播放读音 +1、循环洗脑 +1、等一次回卷后 ≥3；刷新持久化；段位筛选空态与恢复。
+- N4 段位方框 / 密度 / 范围：10 篇种子（五档各 2：普通 0·4 / 青铜 5·14 / 白银 15·29 / 黄金 30·49 / 非凡 50·65 浏览）；汇总「共 10 篇 · 普通 2 · 青铜 2 · 白银 2 · 黄金 2 · 非凡 2」、成就 6/20 140 分；**五档熔金余烬计算样式**（普通无装饰；青铜 / 白银 / 黄金 / 非凡 1px 内线 + `nvEmbers` 火星 + `.g1` 熔光条 + `.g2` 火焰 `nvFlame`；白银冷银渐变边 + `nvFlicker` + 2.5px / 12.5px + 独立徽章；黄金 3px / 14px；非凡 `conic-gradient` + 极光内辉 + 多层外发光 + `nvAuraPulse` + `nvFlameHaze` + 3px / 17px；五档签名互不相同、四非普通档徽章文字色互异）；密度 6 / 2 列与高密度收摘要；密度 5 + 范围 1–2（青铜–白银）刷新保留 4 篇；范围 0–4 / 0–0 / 4–4 / 4–1 交换与上下限互约；恢复。
+- N5 成就面板：20 项、10 篇 → 140（130 + 10 笔记分）/ 1735，解锁 6 项（`notes_1, notes_5, bronze_1, silver_1, gold_1, legendary_1`），摘要含「不设上限」「笔记分 10」；白银 3 项独立 `spark` 着色；未解锁进度青铜收藏家 2/3、白银收藏家 2/3、知识收藏家 10/20；Esc / 返回键 / 关闭按钮；4 次浏览笔记打开后晋升青铜并 toast 解锁「青铜收藏家」+ 晋升提示；汇总 普通 1 / 青铜 3 / 白银 2 / 黄金 2 / 非凡 2、成就 7/20、165 分并刷新持久化（`{cols:4,tierMin:0,tierMax:4,category:""}`）。
 - N6 手机 390×844：4 张卡片（普通 / 青铜 / 白银 / 黄金）默认 2 列、第一行 2 篇、三按钮任务栏与标题控制栏在屏内、无横向溢出；密度 1 列与 3 列；返回键退出。
 - N7：所有上下文无脚本 / 控制台错误。截图 `v20-notes-01-single-card.png` … `v20-notes-06-mobile-dense.png`。
 
+### 7. `tests/auto-classify.mjs`（4 步）
+
+- C1 剧集编码模块：`extractEpisodeCode`（S01E03 / s1e3 / S01.E03 / Season 1 Episode 12 / 1x03 / 01X3 / 第1季第3集 / 第3集 / EP03 / E3；无编码返回 null）；`episodeCodesMatch`（E03 可匹配同集 S??E03）；`matchEpisodeSubtitles`（S01E03 从 6 份字幕保留 4 剔除 2；无编码视频全部保留；有编码全部不匹配时全部剔除）。
+- C2 归类模块：`normalizeClassifyPrefs`、`CLASSIFY_PREFS_KEY`、`sanitizeCategory`、`categoryLabel`、`categoryFolderName`（老友记 → 老友记影视；已带影视不叠加；空归类不建子文件夹）、`folderNameFromRelativePath`、`categoriesFromNotes`、`filterNotesByCategory`。
+- C3 桌面端：临时文件夹「老友记」+ `老友记.S01E03.webm` + 5 份外挂字幕 → 只留 3 份 S01E03、剔除 2 份并 toast；`video.folderName = 老友记`、最近观看带归类；追加 `later.S01E05.srt` 被剔除、追加 `later.S01E03.srt` 成功；`createFromAnalysis` 生成 `category=老友记` 笔记且编辑器显示归类；工作区笔记列表归类栏筛选 / 未归类 / 搜索；设置 `#classify-pref-autofolder` 默认关、点击后写入 `fl.classifyPrefs.v1={autoFolder:true}`；笔记模式归类胶囊、`#nv-category` 筛选（全部 / 各归类 / 未归类）、偏好 `fl.notesView.v1.category` 刷新保留、组合筛选空态「这个归类下还没有笔记」与「查看全部归类」重置；截图 `v22-notes-category.png`。
+- C4：所有上下文运行期无脚本 / 控制台错误。
+
+### 8. `tests/audio.mjs`（8 步）
 ### 7. `tests/audio.mjs`（8 步）
 
 - A1：原声模块纯函数（偏好、选区规整、能量包络、有声段检测、自动纠错、重采样、淡入淡出、WAV 编解码与 `readWavInfo`、`sanitizeAudioClip(s)`、波形条）。
@@ -78,17 +87,17 @@ npm test          # 10 套离线端到端测试，共 116 步
 
 样本说明：`voice-sample.webm` 为 320×180、12.035 秒 VP8 + Opus，仅 1.0–2.5s（440Hz）、4.0–6.0s（660Hz）、8.0–9.5s（550Hz）三段有声；`voice-sample.srt` 第 2 句字幕 `4.0–5.0s` 故意早于真实发声结束 `6.0s`，用于验证自动纠错。样本由 `scripts/make-audio-fixture.mjs` 生成（Canvas + Oscillator + MediaRecorder，再用 ffmpeg `-c copy` 重封装为有限时长）。
 
-### 8. `tests/native-sim.mjs`（18 步）
+### 9. `tests/native-sim.mjs`（19 步）
 
-在 Chromium 中注入与 `NativeBridge.java` 契约一致的 `window.FrameLingoNative` 假实现，按真实回调顺序驱动移动端流程：首启视频库与安全区、选择文件夹与扫描、从 SAF 打开视频（**`getVideoSubtitles` 返回视频所在文件夹的 demo.srt / demo.en.srt / other.vtt，断言来源选项三项并切换英文字幕后切回默认**）、DeepSeek 协议、原生 HTTP 解析、笔记生成与文件夹同步（M1–M9）；非原生手机浏览器首页 / 横屏 / 320px 小屏 / Dock 抽屉 / 返回键链路（M10–M13）；学习模式、OpenCode Go、省 Token、原生桥自定义词库与屏蔽内置（M14–M17）；**M18 笔记文件夹原声旁路**（`syncNoteAudio` 写入 `.原声1.wav`、RIFF 头校验、Markdown `## 原声` 链接、改名同步重命名、删除清理）。
+在 Chromium 中注入与 `NativeBridge.java` 契约一致的 `window.FrameLingoNative` 假实现，按真实回调顺序驱动移动端流程：首启视频库与安全区、选择文件夹与扫描、从 SAF 打开视频（**`getVideoSubtitles` 返回视频所在文件夹的 demo.srt / demo.en.srt / other.vtt，断言来源选项三项并切换英文字幕后切回默认**）、DeepSeek 协议、原生 HTTP 解析、笔记生成与文件夹同步（M1–M9）；非原生手机浏览器首页 / 横屏 / 320px 小屏 / Dock 抽屉 / 返回键链路（M10–M13）；学习模式、OpenCode Go、省 Token、原生桥自定义词库与屏蔽内置（M14–M17）；**M18 笔记文件夹原声旁路**（`syncNoteAudio` 写入 `.原声1.wav`、RIFF 头校验、Markdown `## 原声` 链接、改名同步重命名、删除清理）；**M19 自归类同步**（假原生视频 `folderName=测试剧集`；默认写入根目录；开启自归类后笔记与原声移动至「测试剧集影视」；刷新保留设置；新建同类笔记直接进入子文件夹；关闭后移回根目录）。
 
-### 9. `tests/embedded-subs.mjs`（15 步）
+### 10. `tests/embedded-subs.mjs`（15 步）
 
 内封字幕解封器纯 Node 单元（E1–E8）：MKV / MP4 多轨探测、ASS 清理、SRT / mov_text 抽取、自动选轨偏好、Range 流式源、合成 EBML 边界、Matroska zlib 压缩、PGS 样本抽取、文本工具；以及 Chromium 端到端（E9–E13）：自动载入内封轨、字幕来源切换与缓存、外挂字幕共存、AI 请求携带当前选中轨台词。
 
 样本：`tests/fixtures/embedded/sample-mkv.mkv`（ASS + SRT 多轨）、`sample-mp4.mp4`（mov_text 双轨）、`sample-pgs.mkv`（H.264/AAC + PGS 中文默认轨）。
 
-### 10. `tests/pgs.mjs`（12 步）
+### 11. `tests/pgs.mjs`（12 步）
 
 PGS 解码器纯 Node 单元（P1–P5）：RLE 各分支、调色板 / 透明度 / 合成、状态机、SUP 头与 Matroska 裸段、真实样本 `sample-pgs.mkv` 三个显示集合；Chromium 端到端（P6–P10）：叠加显示、时间轴同步、`T` 键与控制条字幕开关、AI 截帧合成 PGS、无脚本错误；大平板竖屏 / 横屏视口布局（P11–P12）。
 

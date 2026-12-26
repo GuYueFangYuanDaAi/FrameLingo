@@ -179,12 +179,16 @@ async function main() {
       assert.equal(NG.sanitizeNoteCount(-1), 0);
       assert.equal(NG.sanitizeNoteCount('x'), 0);
 
-      assert.deepEqual(NG.normalizeNotesViewPrefs(null, 4), { cols: 4, tierMin: 0, tierMax: 4 });
-      assert.deepEqual(NG.normalizeNotesViewPrefs({ cols: 9, tierMin: 3, tierMax: 1 }, 4), { cols: 6, tierMin: 1, tierMax: 3 });
-      assert.deepEqual(NG.normalizeNotesViewPrefs({ cols: 0, tierMin: 'x' }, 2), { cols: 1, tierMin: 0, tierMax: 4 });
-      assert.deepEqual(NG.normalizeNotesViewPrefs({ cols: '3' }, 2), { cols: 3, tierMin: 0, tierMax: 4 });
-      assert.deepEqual(NG.normalizeNotesViewPrefs({ cols: 2, tierMin: -2, tierMax: 9 }, 4), { cols: 2, tierMin: 0, tierMax: 4 });
-      assert.deepEqual(NG.normalizeNotesViewPrefs({ cols: 2, tierMin: 9, tierMax: 9 }, 4), { cols: 2, tierMin: 4, tierMax: 4 });
+      assert.deepEqual(NG.normalizeNotesViewPrefs(null, 4), { cols: 4, tierMin: 0, tierMax: 4, category: '' });
+      assert.deepEqual(NG.normalizeNotesViewPrefs({ cols: 9, tierMin: 3, tierMax: 1 }, 4), { cols: 6, tierMin: 1, tierMax: 3, category: '' });
+      assert.deepEqual(NG.normalizeNotesViewPrefs({ cols: 0, tierMin: 'x' }, 2), { cols: 1, tierMin: 0, tierMax: 4, category: '' });
+      assert.deepEqual(NG.normalizeNotesViewPrefs({ cols: '3' }, 2), { cols: 3, tierMin: 0, tierMax: 4, category: '' });
+      assert.deepEqual(NG.normalizeNotesViewPrefs({ cols: 2, tierMin: -2, tierMax: 9 }, 4), { cols: 2, tierMin: 0, tierMax: 4, category: '' });
+      assert.deepEqual(NG.normalizeNotesViewPrefs({ cols: 2, tierMin: 9, tierMax: 9 }, 4), { cols: 2, tierMin: 4, tierMax: 4, category: '' });
+      assert.equal(NG.normalizeNotesViewPrefs({ category: '  老友记  ' }, 4).category, '老友记', '归类偏好规整');
+      assert.equal(NG.normalizeNotesViewPrefs({ category: '../a\\b:c*?  ' }, 4).category, 'a b c', '归类非法字符清理');
+      assert.equal(NG.normalizeNotesViewPrefs({ category: '__none__' }, 4).category, '__none__', '未归类筛选保留');
+      assert.equal(NG.normalizeNotesViewPrefs({ category: 'x'.repeat(80) }, 4).category.length, 40, '归类标签最长 40 字');
 
       const sample = [
         { id: 'a', viewCount: 0 }, { id: 'b', viewCount: 4 }, { id: 'c', viewCount: 5 }, { id: 'd', viewCount: 14 },
@@ -204,25 +208,51 @@ async function main() {
         { viewCount: 0 }, { viewCount: 4 }, { viewCount: 5 }, { viewCount: 15 }, { viewCount: 30 }, { viewCount: 50 },
       ];
       const sum = NG.achievementSummary(six);
-      assert.equal(sum.total, 16);
+      assert.equal(sum.total, 20);
       assert.equal(sum.unlocked, 6);
       assert.deepEqual(sum.unlockedIds, ['notes_1', 'notes_5', 'bronze_1', 'silver_1', 'gold_1', 'legendary_1']);
-      assert.equal(sum.points, 130);
-      assert.equal(sum.totalPoints, 735);
+      assert.equal(sum.definitionPoints, 130);
+      assert.equal(sum.notePoints, 6, '每篇笔记 +1 成就点');
+      assert.equal(sum.points, 136, '成就分 + 笔记分');
+      assert.equal(sum.totalPoints, 1735);
       assert.deepEqual(sum.counts, { none: 2, bronze: 1, silver: 1, gold: 1, legendary: 1, total: 6 });
+      // 100 / 200 / 500 / 1000 篇新档位与不设上限的笔记分
+      const h = (n) => Array.from({ length: n }, () => ({ viewCount: 0 }));
+      const n100 = NG.achievementSummary(h(100));
+      assert.deepEqual(n100.unlockedIds, ['notes_1', 'notes_5', 'notes_20', 'notes_50', 'notes_100']);
+      assert.equal(n100.definitionPoints, 250);
+      assert.equal(n100.points, 350);
+      assert.equal(n100.list.find((a) => a.id === 'notes_100').title, '笔记达人');
+      const n200 = NG.achievementSummary(h(200));
+      assert.deepEqual(n200.unlockedIds, ['notes_1', 'notes_5', 'notes_20', 'notes_50', 'notes_100', 'notes_200']);
+      assert.equal(n200.points, 600);
+      const n500 = NG.achievementSummary(h(500));
+      assert.deepEqual(n500.unlockedIds, ['notes_1', 'notes_5', 'notes_20', 'notes_50', 'notes_100', 'notes_200', 'notes_500']);
+      assert.equal(n500.points, 1150);
+      const n1000 = NG.achievementSummary(h(1000));
+      assert.deepEqual(n1000.unlockedIds, ['notes_1', 'notes_5', 'notes_20', 'notes_50', 'notes_100', 'notes_200', 'notes_500', 'notes_1000']);
+      assert.equal(n1000.definitionPoints, 1150);
+      assert.equal(n1000.points, 2150);
+      const n1234 = NG.achievementSummary(h(1234));
+      assert.equal(n1234.unlocked, 8);
+      assert.equal(n1234.notePoints, 1234, '笔记分随笔记数量无限增长');
+      assert.equal(n1234.points, 2384, '1234 篇 = 1150 成就分 + 1234 笔记分');
+      assert.equal(NG.ACHIEVEMENT_DEFS.reduce((s, a) => s + a.points, 0), 1735);
       const bronze3 = NG.achievementSummary([{ viewCount: 5 }, { viewCount: 5 }, { viewCount: 5 }]);
       assert.deepEqual(bronze3.unlockedIds, ['notes_1', 'bronze_1', 'bronze_3']);
-      assert.equal(bronze3.points, 50);
+      assert.equal(bronze3.definitionPoints, 50);
+      assert.equal(bronze3.points, 53);
       assert.ok(bronze3.list.find((a) => a.id === 'bronze_3').unlocked);
       assert.equal(bronze3.list.find((a) => a.id === 'notes_5').current, 3);
       const silver3 = NG.achievementSummary([{ viewCount: 15 }, { viewCount: 20 }, { viewCount: 29 }]);
       assert.deepEqual(silver3.unlockedIds, ['notes_1', 'silver_1', 'silver_3']);
-      assert.equal(silver3.points, 65);
+      assert.equal(silver3.definitionPoints, 65);
+      assert.equal(silver3.points, 68);
       assert.ok(silver3.list.find((a) => a.id === 'silver_3').unlocked);
       assert.equal(silver3.list.find((a) => a.id === 'silver_1').description.includes('15 次'), true);
       const fifty = NG.achievementSummary(Array.from({ length: 50 }, () => ({ viewCount: 0 })));
       assert.deepEqual(fifty.unlockedIds, ['notes_1', 'notes_5', 'notes_20', 'notes_50']);
-      assert.equal(fifty.points, 150);
+      assert.equal(fifty.points, 200);
 
       const ex = NG.noteExcerpt('## 标题一\n\n**加粗** 文字 [链接](https://example.com) ![图](x.png)\n- 列表项', 40);
       assert.ok(ex.includes('标题一') && ex.includes('加粗') && ex.includes('链接'));
@@ -255,7 +285,7 @@ async function main() {
       assert.match(await page.locator('#nv-empty-btn').innerText(), /去视频模式/);
       assert.equal(await page.locator('#nv-grid').isVisible(), false, '没有笔记时隐藏网格');
       assert.match(await page.locator('#nv-summary').innerText(), /共 0 篇 · 普通 0 · 青铜 0 · 白银 0 · 黄金 0 · 非凡 0/);
-      assert.equal(await page.locator('#nv-ach-count').innerText(), '0/16');
+      assert.equal(await page.locator('#nv-ach-count').innerText(), '0/20');
       assert.equal(await page.locator('#nv-ach-score').innerText(), '0 分');
 
       const controls = await page.evaluate(() => ({
@@ -361,8 +391,8 @@ async function main() {
       assert.match(card.text, /计数测试笔记/);
       assert.match(card.text, /浏览 0/);
       assert.match(card.text, /读音 0/);
-      assert.equal(await page.locator('#nv-ach-count').innerText(), '1/16', '生成 1 篇笔记解锁「初笔留痕」');
-      assert.equal(await page.locator('#nv-ach-score').innerText(), '10 分');
+      assert.equal(await page.locator('#nv-ach-count').innerText(), '1/20', '生成 1 篇笔记解锁「初笔留痕」');
+      assert.equal(await page.locator('#nv-ach-score').innerText(), '11 分', '成就 10 + 笔记分 1');
       await shot(page, 'v20-notes-01-single-card.png');
 
       // 点击卡片回看：浏览次数 +1（fresh=false）
@@ -471,8 +501,8 @@ async function main() {
       assert.equal(gridInfo.dataCols, '4');
       assert.equal(gridInfo.firstRowCount, 4, '10 篇按 4 列排成三行');
       assert.equal(gridInfo.summary, '共 10 篇 · 普通 2 · 青铜 2 · 白银 2 · 黄金 2 · 非凡 2');
-      assert.equal(gridInfo.achCount, '6/16');
-      assert.equal(gridInfo.achScore, '130 分');
+      assert.equal(gridInfo.achCount, '6/20');
+      assert.equal(gridInfo.achScore, '140 分');
       assert.equal(gridInfo.cards.length, 10);
       for (const s of specs) {
         const c = gridInfo.cards.find((x) => x.id === s.id);
@@ -616,7 +646,7 @@ async function main() {
         const s = window.__frameLingo.notesView.getSummary();
         return s.prefs.cols === 5 && s.prefs.tierMin === 1 && s.prefs.tierMax === 2 && s.visible === 4;
       }, 3000, 'prefs 5 + range 1-2');
-      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('fl.notesView.v1') || '{}')), { cols: 5, tierMin: 1, tierMax: 2 });
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('fl.notesView.v1') || '{}')), { cols: 5, tierMin: 1, tierMax: 2, category: '' });
       await page.reload({ waitUntil: 'networkidle' });
       await waitFn(page, () => window.__frameLingo?.notes?.notes?.length === 10 && window.__frameLingo.notesView, 10000, 'reloaded seeds');
       await enterNotesMode(page);
@@ -685,12 +715,14 @@ async function main() {
           bars: items.filter((i) => i.dataset.unlocked === 'false').map((i) => i.querySelector('.ach-bar i')?.style.width),
         };
       });
-      assert.equal(modal.total, 16);
+      assert.equal(modal.total, 20);
       assert.deepEqual(modal.unlocked, ['notes_1', 'notes_5', 'bronze_1', 'silver_1', 'gold_1', 'legendary_1']);
       assert.match(modal.summary, /成就点/);
-      assert.match(modal.summary, /130/);
-      assert.match(modal.summary, /735/);
-      assert.match(modal.summary, /已解锁 6 \/ 16 项/);
+      assert.match(modal.summary, /140/);
+      assert.match(modal.summary, /1735/);
+      assert.match(modal.summary, /不设上限/);
+      assert.match(modal.summary, /笔记分 10/);
+      assert.match(modal.summary, /已解锁 6 \/ 20 项/);
       assert.match(modal.summary, /笔记 10 篇/);
       assert.match(modal.summary, /青铜 2/);
       assert.match(modal.summary, /白银 2/);
@@ -760,10 +792,10 @@ async function main() {
       assert.match(after.cls, /tier-bronze/);
       assert.equal(after.title, '普通笔记 B');
       assert.equal(after.summary, '共 10 篇 · 普通 1 · 青铜 3 · 白银 2 · 黄金 2 · 非凡 2');
-      assert.equal(after.achCount, '7/16');
-      assert.equal(after.achScore, '155 分');
+      assert.equal(after.achCount, '7/20');
+      assert.equal(after.achScore, '165 分');
       assert.deepEqual(after.unlockedIds, ['notes_1', 'notes_5', 'bronze_1', 'bronze_3', 'silver_1', 'gold_1', 'legendary_1']);
-      assert.equal(after.points, 155);
+      assert.equal(after.points, 165);
       // 刷新后段位 / 计数 / 成就 / 密度偏好都保留
       await page.reload({ waitUntil: 'networkidle' });
       await waitFn(page, () => window.__frameLingo?.notes?.notes?.length === 10, 10000, 'reloaded after promotion');
@@ -771,10 +803,10 @@ async function main() {
         const fl = window.__frameLingo; const n = fl.notes.notes.find((x) => x.id === 'seed_note_1');
         return { viewCount: n.viewCount, tier: fl.achievements.unlocked, points: fl.achievements.points, prefs: fl.notesView.getSummary().prefs };
       });
-      assert.deepEqual(persisted, { viewCount: 5, tier: 7, points: 155, prefs: { cols: 4, tierMin: 0, tierMax: 4 } });
+      assert.deepEqual(persisted, { viewCount: 5, tier: 7, points: 165, prefs: { cols: 4, tierMin: 0, tierMax: 4, category: '' } });
       await enterNotesMode(page);
       await waitFn(page, () => document.querySelectorAll('#nv-grid .nv-card').length === 10, 5000, 'cards after reload');
-      assert.equal(await page.locator('#nv-ach-count').innerText(), '7/16');
+      assert.equal(await page.locator('#nv-ach-count').innerText(), '7/20');
       assert.equal(await page.locator('#nv-grid [data-note-id="seed_note_1"]').getAttribute('data-tier'), 'bronze');
       assert.deepEqual(errors, [], 'N5 无脚本错误');
       await seedPage.context.close();

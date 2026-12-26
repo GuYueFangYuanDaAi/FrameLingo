@@ -90,13 +90,13 @@ public class NativeBridge {
     }
 
     @JavascriptInterface
-    public String syncNoteFile(String id, String filename, String markdown) {
-        return library.syncNoteFile(id, filename, markdown).toString();
+    public String syncNoteFile(String id, String filename, String markdown, String subfolder) {
+        return library.syncNoteFile(id, filename, markdown, subfolder).toString();
     }
 
     @JavascriptInterface
-    public String syncNoteAudio(String id, String filename, String mime, String base64) {
-        return library.syncNoteAudio(id, filename, mime, base64).toString();
+    public String syncNoteAudio(String id, String filename, String mime, String base64, String subfolder) {
+        return library.syncNoteAudio(id, filename, mime, base64, subfolder).toString();
     }
 
     @JavascriptInterface

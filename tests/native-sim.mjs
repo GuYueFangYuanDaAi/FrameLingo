@@ -72,7 +72,7 @@ function fakeNativeInit({ srtText, analysis, examMocks }) {
   const enSub = '1\n00:00:00,500 --> 00:00:02,000\nHey, look. The sunset is so close.\n\n2\n00:00:02,100 --> 00:00:04,600\nCan we meet here again tomorrow?\n';
   const extraSub = 'WEBVTT\n\n00:00:00.500 --> 00:00:02.000\nAnother folder subtitle\n';
   const folderSubs = [{ name: 'demo.srt', text: srtText }, { name: 'demo.en.srt', text: enSub }, { name: 'other.vtt', text: extraSub }];
-  const videos = () => [{ id: 'v1', name: 'demo.webm', size: 5823105, mime: 'video/webm', lastModified: 1700000000000, url: '/demo/demo.webm', subName: 'demo.srt', subText: srtText, subs: folderSubs.map((s) => s.name) }];
+  const videos = () => [{ id: 'v1', name: 'demo.webm', folderName: '测试剧集', size: 5823105, mime: 'video/webm', lastModified: 1700000000000, url: '/demo/demo.webm', subName: 'demo.srt', subText: srtText, subs: folderSubs.map((s) => s.name) }];
   const finishScan = () => {
     setTimeout(() => {
       state.library = { ...state.library, scanning: false, scannedAt: Date.now(), videos: videos() };
@@ -112,17 +112,19 @@ function fakeNativeInit({ srtText, analysis, examMocks }) {
       state.savedFiles.push({ filename, mime, text });
       return JSON.stringify({ ok: true, name: filename });
     },
-    syncNoteFile: (id, filename, markdown) => {
+    syncNoteFile: (id, filename, markdown, subfolder) => {
       if (!state.library.hasNotesFolder) return JSON.stringify({ ok: false, code: 'no-folder', error: '还没有指定笔记文件夹' });
-      state.notes[id] = { filename, markdown };
-      return JSON.stringify({ ok: true, name: filename });
+      const folder = String(subfolder || '');
+      const old = state.notes[id];
+      state.notes[id] = { filename, markdown, folder, movedFrom: old && old.folder !== folder ? old.folder : '' };
+      return JSON.stringify({ ok: true, name: filename, folder });
     },
     getVideoSubtitles: (id) => {
       if (id !== 'v1') return JSON.stringify({ ok: false, error: '视频不存在' });
       return JSON.stringify({ ok: true, subs: folderSubs });
     },
     // 原声旁路文件：base64 → 字节，按 <noteId>#aN 记录（与 LibraryStore.syncNoteAudio 对齐）
-    syncNoteAudio: (key, filename, mime, base64) => {
+    syncNoteAudio: (key, filename, mime, base64, subfolder) => {
       if (!state.library.hasNotesFolder) return JSON.stringify({ ok: false, code: 'no-folder', error: '还没有指定笔记文件夹' });
       let bytes;
       try {
@@ -131,9 +133,10 @@ function fakeNativeInit({ srtText, analysis, examMocks }) {
         for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
       } catch { return JSON.stringify({ ok: false, code: 'bad-data', error: '原声数据无法解码' }); }
       if (!bytes || !bytes.length) return JSON.stringify({ ok: false, code: 'bad-data', error: '原声数据为空' });
+      const folder = String(subfolder || '');
       const old = state.noteAudio[key];
-      state.noteAudio[key] = { filename, mime, size: bytes.length, magic: String.fromCharCode(...bytes.subarray(0, 4)), replaced: Boolean(old), oldFilename: old?.filename || '' };
-      return JSON.stringify({ ok: true, name: filename, bytes: bytes.length });
+      state.noteAudio[key] = { filename, mime, folder, movedFrom: old && old.folder !== folder ? old.folder : '', size: bytes.length, magic: String.fromCharCode(...bytes.subarray(0, 4)), replaced: Boolean(old), oldFilename: old?.filename || '' };
+      return JSON.stringify({ ok: true, name: filename, folder, bytes: bytes.length });
     },
     removeNoteFile: (id) => {
       if (!state.library.hasNotesFolder) return;
@@ -944,7 +947,7 @@ async function main() {
       assert.equal(testReq.method, 'POST');
       assert.equal(testReq.headers.authorization, 'Bearer oc_sk_native_go');
       assert.match(testReq.headers['x-opencode-session'], /^ses_[a-f0-9]{32}$/, '原生路径带设备会话 ID');
-      assert.equal(testReq.headers['user-agent'], 'framelingo-android/2.0', '原生路径使用自有 UA');
+      assert.equal(testReq.headers['user-agent'], 'framelingo-android/2.2', '原生路径使用自有 UA');
       assert.equal(testReq.body.max_tokens, 32);
       assert.equal(testReq.body.reasoning_effort, 'none');
       assert.equal('thinking' in testReq.body, false, '不向 OpenCode Go 发送 DeepSeek 专用的 thinking');
@@ -960,7 +963,7 @@ async function main() {
       assert.equal(req.url, 'https://opencode.ai/inference/go/openai/v1/chat/completions');
       assert.equal(req.headers.authorization, 'Bearer oc_sk_native_go');
       assert.equal(req.headers['x-opencode-session'], sid, '同一设备会话 ID 稳定');
-      assert.equal(req.headers['user-agent'], 'framelingo-android/2.0');
+      assert.equal(req.headers['user-agent'], 'framelingo-android/2.2');
       assert.equal(req.body.model, 'hy4-flash');
       assert.equal(req.body.max_tokens, 3600, '考级模式 3600 上限经原生桥传给 OpenCode Go');
       assert.equal(req.body.reasoning_effort, 'none');
@@ -1044,7 +1047,7 @@ async function main() {
       assert.ok(sys.includes('【输入方式：纯文字，未上传截图】'));
       assert.ok(!JSON.stringify(req.body).includes('image_url'), '请求体里完全没有图片');
       assert.equal(req.body.max_tokens, 2600);
-      assert.equal(req.headers['user-agent'], 'framelingo-android/2.0');
+      assert.equal(req.headers['user-agent'], 'framelingo-android/2.2');
       assert.equal(await p8.evaluate(() => window.__frameLingo.state.ai.inputMode), 'text');
       assert.equal(await p8.locator('#ai-panel .fm-send').innerText(), '仅文字 · 未上传截图');
       assert.deepEqual(await localDims(), { w: 1280, h: 720 }, '本地截图仍为标准 1280×720');
@@ -1327,6 +1330,78 @@ async function main() {
       assert.equal(await p10.evaluate((id) => Object.keys(window.__fakeNativeState.noteAudio).filter((k) => k.startsWith(`${id}#`)).length, noteId), 0, '删除笔记时清理它的全部原声旁路文件');
       assert.deepEqual(audCtx.errors, []);
       await audCtx.context.close();
+    });
+
+    // ============================================================
+    await step('M19 自归类同步：视频文件夹名作为归类标签；开启自归类后笔记与原声写入「测试剧集影视」子文件夹、关闭后移回根目录', async () => {
+      const clsCtx = await newMobileContext({ viewport: { width: 390, height: 844 }, native: true });
+      const p11 = clsCtx.page;
+      const wait11 = (fn, timeout = 10000, label = 'state', arg = null) => p11.waitForFunction(fn, arg, { timeout }).catch((err) => {
+        throw new Error(`等待条件超时（${label}）：${err.message.split('\n')[0]}`);
+      });
+      await p11.goto(app.baseURL + '/', { waitUntil: 'networkidle' });
+      await wait11(() => window.__frameLingo?.state?.view === 'landing', 10000, 'init');
+      await p11.evaluate(() => window.__frameLingoNativeReady && window.__frameLingoNativeReady(JSON.stringify(window.__fakeNativeState.library)));
+      await p11.click('#btn-choose-notes-folder');
+      await wait11(() => window.__frameLingo.state.native.library.hasNotesFolder === true, 5000, 'notes folder');
+      await p11.click('#btn-choose-video-folder');
+      await p11.locator('[data-lib-video]').waitFor({ state: 'visible', timeout: 6000 });
+      await p11.click('[data-lib-video]');
+      await wait11(() => { const fl = window.__frameLingo; return fl.state.view === 'workspace' && fl.state.duration > 5; }, 12000, 'video loaded');
+      assert.equal(await p11.evaluate(() => window.__frameLingo.state.video.folderName), '测试剧集', 'Android 视频条目带视频所在文件夹名');
+      assert.equal(await p11.evaluate(() => window.__frameLingo.classifyPrefs.autoFolder), false, '自归类默认关闭');
+      const makeNote = async (title) => p11.evaluate(async (t) => {
+        const fl = window.__frameLingo; const ac = await import('/js/audio-clip.js');
+        const c = document.createElement('canvas'); c.width = 200; c.height = 112; const x = c.getContext('2d'); x.fillStyle = '#25405a'; x.fillRect(0, 0, 200, 112);
+        const sr = 16000; const samples = new Float32Array(Math.round(sr * 0.25));
+        for (let i = 0; i < samples.length; i += 1) samples[i] = Math.sin((2 * Math.PI * 330 * i) / sr) * 0.4;
+        const wav = ac.encodeWavPcm16(samples, sr);
+        const clip = { id: 'clip_cls_1', text: '归类原声', start: 0, end: 0.25, duration: 0.25, mime: 'audio/wav', dataUrl: `data:audio/wav;base64,${ac.bytesToBase64(new Uint8Array(wav))}`, source: 'cue', createdAt: Date.now() };
+        const n = await fl.notes.createFromAnalysis({ title: t, content: '归类正文', tags: ['归类'], baseImage: c.toDataURL('image/jpeg', 0.85), time: 1.0, videoKey: fl.state.video.key, videoName: fl.state.video.name, category: fl.state.video.folderName, audioClips: [clip] });
+        return { id: n.id, category: n.category };
+      }, title);
+      const created = await makeNote('归类同步笔记');
+      assert.equal(created.category, '测试剧集', '生成笔记自动带归类 = 视频所在文件夹名');
+      await p11.click('#ne-close');
+      await wait11((id) => { const s = window.__fakeNativeState; return Boolean(s.notes[id]) && s.notes[id].folder === '' && Boolean(s.noteAudio[`${id}#a1`]); }, 6000, 'default folder root', created.id);
+      let seq = await p11.evaluate((id) => { const s = window.__fakeNativeState; return { note: s.notes[id], audio: s.noteAudio[`${id}#a1`] }; }, created.id);
+      assert.equal(seq.note.folder, '', '默认关闭自归类：写入笔记文件夹根目录');
+      assert.ok(seq.note.markdown.includes('归类：测试剧集'), 'Markdown 元信息带归类');
+      assert.equal(seq.audio.folder, '', '原声默认在根目录');
+      assert.equal(seq.audio.mime, 'audio/wav');
+
+      // 开启「自归类笔记到文件夹」（与设置开关同一处理函数）→ 现有笔记与原声移动到「测试剧集影视」子文件夹
+      await p11.evaluate(() => window.__frameLingo.toggleClassifyAutoFolder());
+      await wait11(() => document.querySelector('#classify-pref-autofolder')?.getAttribute('aria-checked') === 'true', 3000, 'switch state on');
+      assert.deepEqual(await p11.evaluate(() => JSON.parse(localStorage.getItem('fl.classifyPrefs.v1') || '{}')), { autoFolder: true });
+      await wait11((id) => { const s = window.__fakeNativeState; return s.notes[id]?.folder === '测试剧集影视' && s.noteAudio[`${id}#a1`]?.folder === '测试剧集影视'; }, 6000, 'moved to category folder', created.id);
+      seq = await p11.evaluate((id) => { const s = window.__fakeNativeState; return { note: s.notes[id], audio: s.noteAudio[`${id}#a1`] }; }, created.id);
+      assert.equal(seq.note.movedFrom, '', 'Markdown 从根目录移动到归类子文件夹');
+      assert.equal(seq.audio.movedFrom, '', '原声从根目录移动到归类子文件夹');
+      assert.match(await p11.locator('#notes-folder-bar').innerText(), /自归类/);
+
+      // 刷新后自归类设置保留；重新选文件夹后新建的同类笔记直接进入「测试剧集影视」
+      await p11.reload({ waitUntil: 'networkidle' });
+      await wait11(() => window.__frameLingo?.state?.view === 'landing', 10000, 'reloaded');
+      await p11.evaluate(() => window.__frameLingoNativeReady && window.__frameLingoNativeReady(JSON.stringify(window.__fakeNativeState.library)));
+      assert.equal(await p11.evaluate(() => window.__frameLingo.classifyPrefs.autoFolder), true, '自归类设置刷新保留');
+      await p11.click('#btn-choose-notes-folder');
+      await wait11(() => window.__frameLingo.state.native.library.hasNotesFolder === true, 5000, 'notes folder again');
+      await p11.click('#btn-choose-video-folder');
+      await p11.locator('[data-lib-video]').waitFor({ state: 'visible', timeout: 6000 });
+      await p11.click('[data-lib-video]');
+      await wait11(() => { const fl = window.__frameLingo; return fl.state.view === 'workspace' && fl.state.duration > 5; }, 12000, 'video loaded again');
+      const second = await makeNote('归类同步笔记二');
+      await p11.click('#ne-close');
+      await wait11((id) => { const s = window.__fakeNativeState; return s.notes[id]?.folder === '测试剧集影视' && s.noteAudio[`${id}#a1`]?.folder === '测试剧集影视'; }, 6000, 'new note directly in category folder', second.id);
+      assert.equal(await p11.evaluate((id) => window.__fakeNativeState.notes[id].movedFrom, second.id), '', '新建时直接写入子文件夹');
+      // 关闭自归类 → 已有笔记 / 原声移回根目录
+      await p11.evaluate(() => window.__frameLingo.toggleClassifyAutoFolder());
+      await wait11((id) => { const s = window.__fakeNativeState; return s.notes[id]?.folder === '' && s.noteAudio[`${id}#a1`]?.folder === ''; }, 6000, 'moved back to root', second.id);
+      assert.deepEqual(await p11.evaluate(() => JSON.parse(localStorage.getItem('fl.classifyPrefs.v1') || '{}')), { autoFolder: false });
+      assert.equal(await p11.evaluate((id) => window.__fakeNativeState.notes[id].movedFrom, second.id), '测试剧集影视', '关闭后从归类子文件夹移回根目录');
+      assert.deepEqual(clsCtx.errors, []);
+      await clsCtx.context.close();
     });
   } finally {
     if (results.some((r) => !r.ok)) {

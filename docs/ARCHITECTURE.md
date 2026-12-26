@@ -38,8 +38,10 @@
 | `public/js/word-match.js` | 自定义词库 CSV / TSV / TXT / JSON 解析（BOM、引号、表头别名、去重、5MB / 30,000 条限制）、语言识别、模板 `lexiconTemplate`、文本命中（英语词边界与常见屈折变化）、`sanitizeCustomHits` |
 | `public/js/vocab-list.js` | 词表纯数据：`buildVocabEntries({builtinEnabled, lexicons, listFilter})` 合并内置与自定义词库，同一个词只出现一次（自定义优先，覆盖时保留在内置分组位置）；`listFilter` 可按 `builtin:*` 或 `lex:*` 只看一份单词表；返回 `lists`（选择栏选项与条数）与 `activeList`；搜索定位、笔记词汇命中索引、`lexiconSignature` |
 | `public/js/vocab-view.js` | 词表模式视图：顶部单词表选择栏（横向胶囊 + 条数）、多列网格虚拟滚动、分组标题、搜索展开 / 定位 / 报错、相关笔记面板、笔记跳转 |
-| `public/js/note-growth.js` | 笔记成长纯数据：段位阈值（青铜 5 / 白银 15 / 黄金 30 / 非凡 50，含边界）、浏览次数与读音次数规整、`fl.notesView.v1` 偏好规整、段位范围筛选、16 项成就（735 点）、`noteExcerpt` |
-| `public/js/notes-view.js` | 笔记模式视图：1–6 列密度网格、段位范围筛选、五档「熔金余烬」段位方框卡片（装饰层 `.nv-frame` 的 `.g1` 熔光条 / `.g2` 火焰徽记、徽章 / 统计 / 摘要）、成就入口、空状态、偏好读写 |
+| `public/js/note-growth.js` | 笔记成长纯数据：段位阈值（青铜 5 / 白银 15 / 黄金 30 / 非凡 50，含边界）、浏览次数与读音次数 / 归类 / 密度 / 段位范围偏好规整、20 项成就（1735 定义分 + 每篇笔记 +1 不限分）、`noteExcerpt` |
+| `public/js/notes-view.js` | 笔记模式视图：1–6 列密度网格、段位范围与归类筛选、五档「熔金余烬」段位方框卡片（装饰层 `.nv-frame` 的 `.g1` 熔光条 / `.g2` 火焰徽记、归类胶囊、徽章 / 统计 / 摘要）、成就入口、空状态、偏好读写 |
+| `public/js/episode-match.js` | 剧集编码识别（S01E03 / s1e3 / 1x03 / 第X季第Y集 / EP03 / E03）与外部字幕匹配（不符合剔除；内封不参与） |
+| `public/js/note-category.js` | 自动归类纯数据：归类标签规整、`<归类>影视` 子文件夹名、`fl.classifyPrefs.v1`、归类列表与筛选 |
 | `public/js/audio-clip.js` | 角色原声：偏好、选区规整、25ms RMS 能量包络、有声段检测、自动纠错、混单声道、重采样、8ms 淡入淡出、16-bit PCM WAV 编码 / 读取、波形条、`sanitizeAudioClip(s)`；浏览器端 `captureVideoAudio`（Web Audio + MediaRecorder 实时截取） |
 | `public/js/notes.js` | 笔记列表 / 编辑器、Canvas 画面批注、文字批注、Markdown 预览与导出、JSON 备份导出 / 导入、原声片段播放 / 循环洗脑 / 卡片快捷播放、Android 笔记文件夹同步（含原声旁路 WAV） |
 | `public/js/player.js` | 自定义控制条、逐帧、截图（可叠加 PGS）、字幕叠加、全屏 / 原生沉浸、进度拖动、倍速、音量记忆 |
@@ -62,7 +64,8 @@
 | `fl.settings.v1` | 当前档案 + 全局偏好的合并结果（兼容旧版与迁移来源） |
 | `fl.lexiconPrefs.v1` | `{ builtinEnabled }`（是否启用内置词表） |
 | `fl.audioPrefs.v1` | `{ autoSaveToNotes, autoTrim }`（原声自动保存 / 自动纠错） |
-| `fl.notesView.v1` | `{ cols, tierMin, tierMax }`（笔记模式每行 1–6 篇、段位范围 0–4：普通 / 青铜 / 白银 / 黄金 / 非凡） |
+| `fl.notesView.v1` | `{ cols, tierMin, tierMax, category }`（笔记模式每行 1–6 篇、段位范围 0–4、归类筛选：空串 / 归类名 / `__none__` 未归类） |
+| `fl.classifyPrefs.v1` | `{ autoFolder }`（自归类：开启后 Android 笔记文件夹同步按 `<视频文件夹名>影视` 建子文件夹；默认关闭） |
 | `fl.go.session.v1` | OpenCode Go `ses_` + 32 位十六进制会话 ID |
 | `fl.recent.v1` / `fl.progress.v1` | 最近观看与续播进度 |
 | `fl.volume.v1` / `fl.rate.v1` | 音量与倍速偏好 |
@@ -75,6 +78,7 @@
   - `strokes[]`、`comments[]`
   - `audioClips[]`：`{ id, text, start, end, duration, mime: 'audio/wav', dataUrl, source: 'cue' | 'manual', createdAt }`（最多 6 段，单段 data URL ≤ 12MB，时长 ≤ 30 秒）
   - `viewCount` / `listenCount`：生成后回看 / 回听次数（首次自动打开的编辑会话不计）；段位由 `viewCount` 实时推导，不单独落盘
+  - `category`：归类标签 = 视频所在文件夹的直接父目录名（旧笔记 / 无目录信息为空；随 JSON 导出 / 导入，Markdown 元信息带 `归类：`）
 - `kv`：其他键值数据。
 - `lexicons`（keyPath `id`）：自定义词库 `{ id, name, language, modes[], entries[], count, createdAt, updatedAt }`，每个词条统一规整为 `{ w, r, m, pos, level }`。
 
@@ -137,10 +141,10 @@ video (HTMLVideoElement)
 | `finishApp()` | 首页返回键再次按下时退出 |
 | `setImmersive(on)` / `setLightBars(on)` | 沉浸模式 / 系统栏深浅色 |
 | `saveTextFile(filename, mime, text)` | 导出单篇 Markdown / JSON 到笔记文件夹 |
-| `syncNoteFile(id, filename, markdown)` | 新建 / 改名 / 覆盖笔记 Markdown |
-| `syncNoteAudio(id, filename, mime, base64)` | 写入 / 重命名原声旁路 WAV（`<noteId>#aN`） |
+| `syncNoteFile(id, filename, markdown, subfolder)` | 新建 / 改名 / 覆盖 / 移动到「`<归类>影视`」子文件夹的笔记 Markdown（subfolder 为空写根目录） |
+| `syncNoteAudio(id, filename, mime, base64, subfolder)` | 写入 / 重命名 / 移动原声旁路 WAV（`<noteId>#aN`），与 Markdown 同子文件夹 |
 | `removeNoteFile(id)` | 删除笔记 Markdown 及该笔记全部原声旁路文件 |
-| `getVideoSubtitles(id)` | 读取该视频同文件夹全部字幕 `{ ok, subs:[{name,text}] }`（每份 ≤384KB） |
+| `getVideoSubtitles(id)` | 读取该视频同文件夹全部字幕 `{ ok, subs:[{name,text}] }`（每份 ≤384KB；JS 侧再按剧集编码过滤） |
 | `httpRequest(id, url, method, headersJson, body, timeoutMs)` / `cancelHttp(id)` | 原生网络请求与取消 |
 
 回调：`__frameLingoNativeReady`、`__frameLingoOnLibraryScanning`、`__frameLingoOnVideoFolderPicked`、`__frameLingoOnNotesFolderPicked`、`__frameLingoNativeResolve / Reject`、`__frameLingoSetInsets` 等。
@@ -148,10 +152,17 @@ video (HTMLVideoElement)
 ## 8. 笔记模式（快速浏览 / 段位 / 成就）
 
 - `setAppMode('video' | 'lexicon' | 'notes')` 控制底部三模式任务栏；进入笔记模式暂停视频并记住进度、退出全屏 / 沉浸；`#notes-screen` 为 `body.in-notes` 下的深色画廊。
-- `note-growth.js` 负责纯数据：`NOTE_TIER_THRESHOLDS = { bronze: 5, silver: 15, gold: 30, legendary: 50 }`、`NOTE_TIER_DEFS`（普通 0 / 青铜 1 / 白银 2 / 黄金 3 / 非凡 4，含 `spark` 等图标）、`NOTE_TIER_MAX_RANK = 4`、`noteTier(viewCount)`（0–4 普通、5–14 青铜、15–29 白银、30–49 黄金、50+ 非凡）、`filterNotesByTierRange`（闭区间、上下限自动交换）、`normalizeNotesViewPrefs`（每行 1–6 篇、范围 0–4）、`buildAchievements / achievementSummary`（16 项 / 735 成就点；新增白银启程 / 白银收藏家 / 白银方阵）。
-- `notes-view.js` 读取 `fl.notesView.v1`，渲染 `--nv-cols` 网格；卡片带段位徽章、缩略图、摘要、标签、浏览 / 读音统计；非普通档额外输出 `<span class="nv-frame" aria-hidden="true"><b class="g1"></b><b class="g2"></b></span>` 装饰层（底部熔光条 + 右上火焰徽记）。五档「熔金余烬」方框通过 `data-tier` 选择不同 CSS 层：普通炭底无装饰；青铜熔铜橙内炽热线 + 火星 + 熔光；白银冷银渐变边 + 银蓝火星 + 银焰（`nvFlame` / `nvFlicker`）；黄金金橙渐变边 + 密集火星 + 熔光闪烁；非凡 `conic-gradient` 多彩熔边 + 极光内辉 + 多彩火星 + `nvAuraPulse` 脉冲 + `nvFlameHaze` 热浪 + 彩虹凤凰火焰。
+- `note-growth.js` 负责纯数据：`NOTE_TIER_THRESHOLDS = { bronze: 5, silver: 15, gold: 30, legendary: 50 }`、`NOTE_TIER_DEFS`（普通 0 / 青铜 1 / 白银 2 / 黄金 3 / 非凡 4，含 `spark` 等图标）、`NOTE_TIER_MAX_RANK = 4`、`noteTier(viewCount)`、`filterNotesByTierRange`、`normalizeNotesViewPrefs`（每行 1–6 篇、范围 0–4、`category`）、`buildAchievements / achievementSummary`（**20 项 / 1735 定义分**；`points = definitionPoints + notePoints`，`notePoints = 笔记数 × 1` 不设上限；笔记数量成就 1 / 5 / 20 / 50 / 100 / 200 / 500 / 1000 篇，青铜 / 白银 / 黄金 / 非凡各 1 / 3 / 10 篇）。
+- `notes-view.js` 读取 `fl.notesView.v1`，渲染 `--nv-cols` 网格；卡片带段位徽章、缩略图、归类胶囊（`.nv-cat`）、摘要、标签、浏览 / 读音统计；`render` 按 `tierMin..tierMax` 与 `category` 叠加筛选，空态分别给出查看全部段位 / 查看全部归类；非普通档额外输出 `<span class="nv-frame" aria-hidden="true"><b class="g1"></b><b class="g2"></b></span>` 装饰层（底部熔光条 + 右上火焰徽记）。五档「熔金余烬」方框通过 `data-tier` 选择不同 CSS 层：普通炭底无装饰；青铜熔铜橙内炽热线 + 火星 + 熔光；白银冷银渐变边 + 银蓝火星 + 银焰（`nvFlame` / `nvFlicker`）；黄金金橙渐变边 + 密集火星 + 熔光闪烁；非凡 `conic-gradient` 多彩熔边 + 极光内辉 + 多彩火星 + `nvAuraPulse` 脉冲 + `nvFlameHaze` 热浪 + 彩虹凤凰火焰。
 - 计数在 `NotesController`：`createFromAnalysis` 以 `openEditor(id, { count: false })` 自动打开并标记 `ed.fresh`，该会话不计浏览 / 读音；后续 `openEditor` 浏览 +1 并写 IndexedDB；`playClip` / `toggleClipLoop` / 循环 `ended` 回卷调用 `countListen` +1（`fresh` 会话跳过）。
-- 成就解锁由 `app.js syncAchievements` 在笔记变化时比较解锁集合（首次载入静默建立基线）；`#modal-achievements` 展示摘要与 16 项进度（白银项用 `spark` 图标与银白着色）。
+- 成就解锁由 `app.js syncAchievements` 在笔记变化时比较解锁集合（首次载入静默建立基线）；`#modal-achievements` 展示摘要与 20 项进度（新笔记档位、每篇 +1 笔记分与白银 `spark` 着色），顶部按钮分数随笔记增删即时变化。
+
+## 8.5 剧集字幕匹配与自动归类（v2.2）
+
+- **剧集编码**：`episode-match.js` 的 `extractEpisodeCode(name)` 识别 `S01E03` / `s1e3` / `S01.E03` / `Season 1 Episode 3` / `1x03` / `第1季第3集` / `第3集` / `EP03` / `E03` 并规范化为 `S01E03` / `E03`；`matchEpisodeSubtitles` 在视频名带编码时只保留匹配外部字幕（`E03` 可匹配 `S??E03`），其余剔除；无编码不筛选。`startVideo` 在写入 `state.externalSubs` 前统一过滤（桌面文件夹 / 多选 / 拖入 / Android `getVideoSubtitles`），`applySubtitleFiles` 对追加字幕同样过滤；内封字幕轨道（`embedded-subs.js`）不参与。
+- **归类来源**：桌面 `folderNameFromRelativePath(file.webkitRelativePath)` 取直接父目录；Android `LibraryStore.collect` 记录每个文件的直接父目录名 → `VideoItem.folderName` → 视频 JSON `folderName`，`openLibraryVideo` 传入 `startVideo({folderName})`；`state.video.folderName`、`recordRecentOpen.folderName` 与 `resumeRecentEntry` 贯通；单文件 / 拖入无目录信息时为空（未归类）。
+- **笔记归类**：`createFromAnalysis({category})` 写入 `note.category`（`sanitizeCategory`），`saveEditor` 保留、`importFile` 规整、`notes.init` 给旧笔记补空串；`buildNoteMarkdown` 元信息带 `归类：`；编辑器显示只读归类胶囊，笔记列表卡片 `.note-tag.is-cat` + 归类筛选栏 `#notes-category-bar`（`NotesController.categoryFilter`），搜索 haystack 含 `category`。
+- **自归类同步**：`noteClassifyFolder(note)` 在 `fl.classifyPrefs.v1.autoFolder` 为真时返回 `categoryFolderName(note.category)`（`<归类>影视`，已带「影视」不叠加），否则空串；`NotesController.syncNoteToFolder` 将子文件夹名传给 `syncNoteFile / syncNoteAudio` → `NativeBridge` → `LibraryStore`；`LibraryStore` 用 `note_folders` 映射记录每个 key 所在子文件夹，`ensureChildFolder` 查找 / 创建目录，旧文件归类变化时 `DocumentsContract.moveDocument` 移动（失败回退新建 + 删除旧文件），删除笔记时清理 folder 映射；切换开关调用 `notes.syncAllToFolder()` 立即重排。
 
 ## 9. 隐私与安全
 

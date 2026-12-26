@@ -73,18 +73,18 @@ export function saveNativeTextFile(filename, mime, text) {
   }
 }
 
-export function syncNoteFile(id, filename, markdown) {
+export function syncNoteFile(id, filename, markdown, subfolder = '') {
   if (!isNative() || typeof native().syncNoteFile !== 'function') return { ok: true, skipped: true };
   try {
-    return parseJsonSafe(native().syncNoteFile(String(id), String(filename), String(markdown || '')), { ok: true });
+    return parseJsonSafe(native().syncNoteFile(String(id), String(filename), String(markdown || ''), String(subfolder || '')), { ok: true });
   } catch { return { ok: false }; }
 }
 
 /** 把一段原声（base64）写成笔记文件夹里的旁路音频文件；key 形如 `<noteId>#a1`，随笔记改名 / 删除一并处理。 */
-export function syncNoteAudioFile(id, filename, mime, base64) {
+export function syncNoteAudioFile(id, filename, mime, base64, subfolder = '') {
   if (!isNative() || typeof native().syncNoteAudio !== 'function') return { ok: true, skipped: true };
   try {
-    return parseJsonSafe(native().syncNoteAudio(String(id), String(filename), String(mime || 'audio/wav'), String(base64 || '')), { ok: true });
+    return parseJsonSafe(native().syncNoteAudio(String(id), String(filename), String(mime || 'audio/wav'), String(base64 || ''), String(subfolder || '')), { ok: true });
   } catch { return { ok: false }; }
 }
 

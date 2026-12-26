@@ -35,12 +35,14 @@ import { buildVocabEntries, buildNoteHitIndex, lexiconSignature } from './vocab-
 import { VocabView } from './vocab-view.js';
 import { achievementSummary } from './note-growth.js';
 import { NotesView } from './notes-view.js';
+import { matchEpisodeSubtitles } from './episode-match.js';
+import { CLASSIFY_PREFS_KEY, normalizeClassifyPrefs, folderNameFromRelativePath, categoryFolderName, sanitizeCategory } from './note-category.js';
 import {
   AUDIO_DEFAULT_PAD, AUDIO_WINDOW_SEC, AUDIO_MAX_CLIP_SEC, normalizeAudioPrefs, formatAudioClock,
   clampAudioRange, captureVideoAudio, isAudioCaptureSupported, sanitizeAudioClips,
 } from './audio-clip.js';
 
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 const LS_RECENT = 'fl.recent.v1';
 const LS_LEXICON_PREFS = 'fl.lexiconPrefs.v1';
 const LS_AUDIO_PREFS = 'fl.audioPrefs.v1';
@@ -56,7 +58,7 @@ const RECENT_LIMIT = 12;
 const state = {
   view: 'landing',
   appMode: 'video', // 'video' 视频模式 | 'lexicon' 词表模式（黑纸白字的长单词清单）
-  video: null, // { key, name, isDemo }
+  video: null, // { key, name, isDemo, folderName }（folderName = 视频所在文件夹名，用于笔记归类）
   objectUrl: null,
   duration: 0,
   fileCache: new Map(), // key -> File，用于本次会话内从「最近观看」直接重开
@@ -117,6 +119,7 @@ let achievementsReady = false;
 let notesLoaded = false;
 let vocabListFilter = 'all'; // 词表模式选择栏当前选中的单词表（all / builtin:n2 / builtin:cet4 / builtin:cet6 / lex:<词库 id>）
 let audioPrefs = normalizeAudioPrefs(null);
+let classifyPrefs = normalizeClassifyPrefs(null);
 let audioState = createAudioState();
 let audioPanel = null;
 let audioClipPreview = null; // 面板里「试听片段」用的 <audio>
@@ -178,8 +181,8 @@ function saveCurrentProgressNow() {
   if (state.video && state.duration) saveProgressValue(player.getTime());
 }
 
-function recordRecentOpen(key, name, isDemo, duration, time) {
-  const entry = { key, name, isDemo: Boolean(isDemo), duration, time: clamp(Number(time) || 0, 0, duration || 0), updatedAt: Date.now() };
+function recordRecentOpen(key, name, isDemo, duration, time, folderName = '') {
+  const entry = { key, name, isDemo: Boolean(isDemo), folderName: sanitizeCategory(folderName), duration, time: clamp(Number(time) || 0, 0, duration || 0), updatedAt: Date.now() };
   state.recent = [entry, ...state.recent.filter((r) => r.key !== key)].slice(0, RECENT_LIMIT);
   persistRecent();
 }
@@ -374,7 +377,8 @@ function renderNotesFolderBar() {
   bar.hidden = false;
   if (lib.hasNotesFolder) {
     bar.className = 'notes-folder-bar';
-    bar.innerHTML = `${icon('folder')}<span>笔记 Markdown 会同步到「${esc(lib.notesFolderName || '笔记文件夹')}」</span>`;
+    const auto = classifyPrefs.autoFolder ? '（自归类：按〈归类〉影视 分子文件夹同步）' : '';
+    bar.innerHTML = `${icon('folder')}<span>笔记 Markdown 会同步到「${esc(lib.notesFolderName || '笔记文件夹')}」${auto}</span>`;
   } else {
     bar.className = 'notes-folder-bar is-warn';
     bar.innerHTML = `${icon('info')}<span>还没有指定笔记文件夹，笔记暂存在本机</span><button class="link-btn" type="button" data-lib-action="choose-notes">去指定</button>`;
@@ -394,6 +398,7 @@ async function openLibraryVideo(id, { autoplay = false } = {}) {
   else if (item.subName && item.subText) subtitleItems = [{ name: item.subName, text: item.subText }];
   await startVideo({
     seq, key, name: item.name, url: item.url, revokeUrl: false, isDemo: false, autoplay, subtitles: subtitleItems,
+    folderName: item.folderName || '',
     source: { kind: 'url', url: item.url, size: Number(item.size) || 0 },
   });
 }
@@ -1529,6 +1534,44 @@ function toggleAudioPref(which) {
   if (state.ai.status === 'done') updateAudioBar();
 }
 
+// ============================================================
+// 自归类设置（fl.classifyPrefs.v1）：开启后笔记写入「<视频文件夹名>影视」子文件夹
+// ============================================================
+function loadClassifyPrefs() {
+  try { classifyPrefs = normalizeClassifyPrefs(JSON.parse(localStorage.getItem(CLASSIFY_PREFS_KEY) || 'null')); }
+  catch { classifyPrefs = normalizeClassifyPrefs(null); }
+  return classifyPrefs;
+}
+
+function saveClassifyPrefs() {
+  try { localStorage.setItem(CLASSIFY_PREFS_KEY, JSON.stringify(classifyPrefs)); } catch { /* 存储被禁用时仅本次会话生效 */ }
+}
+
+function renderClassifyPrefsUI() {
+  const btn = $('#classify-pref-autofolder');
+  if (btn) btn.setAttribute('aria-checked', String(classifyPrefs.autoFolder));
+}
+
+/** 自归类文件夹名：开启时为「<视频所在文件夹名>影视」，关闭或未归类时为空串（笔记文件夹根目录）。 */
+function noteClassifyFolder(note) {
+  if (!classifyPrefs.autoFolder) return '';
+  return categoryFolderName(note?.category);
+}
+
+function toggleClassifyAutoFolder() {
+  classifyPrefs = { ...classifyPrefs, autoFolder: !classifyPrefs.autoFolder };
+  saveClassifyPrefs();
+  renderClassifyPrefsUI();
+  renderNotesFolderBar();
+  toast(classifyPrefs.autoFolder ? '已开启自归类：对应影视作品的笔记会放进「<视频文件夹名>影视」子文件夹' : '已关闭自归类：笔记写回笔记文件夹根目录', { type: 'info', duration: 3600 });
+  if (isNative() && state.native.library.hasNotesFolder && notes?.notes?.length) {
+    const res = notes.syncAllToFolder();
+    if (res.ok > 0 || res.fail > 0) {
+      toast(`已按归类重新整理 ${res.ok} 条笔记${res.fail ? `（${res.fail} 条失败）` : ''}`, { type: res.fail ? 'warn' : 'success', duration: 3600 });
+    }
+  }
+}
+
 function videoEl() { return player?.video || $('#video') || null; }
 function audioDuration() { return Number.isFinite(state.duration) && state.duration > 0 ? state.duration : 0; }
 function newClipId() { return `clip_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`; }
@@ -2021,9 +2064,9 @@ function renderAchievementsModal() {
   if (host) {
     const pct = summary.total ? Math.round((summary.unlocked / summary.total) * 100) : 0;
     const c = summary.counts;
-    host.innerHTML = `<div class="ach-score"><span>成就点</span><b>${summary.points}</b><small>/ ${summary.totalPoints}</small></div>
+    host.innerHTML = `<div class="ach-score"><span>成就点</span><b>${summary.points}</b><small>不设上限 · 每篇笔记 +${summary.notePointsPerNote}</small></div>
       <div class="ach-progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
-      <div class="ach-meta">已解锁 <b>${summary.unlocked}</b> / ${summary.total} 项 · 笔记 <b>${c.total}</b> 篇 · 青铜 <b>${c.bronze}</b> · 白银 <b>${c.silver}</b> · 黄金 <b>${c.gold}</b> · 非凡 <b>${c.legendary}</b></div>`;
+      <div class="ach-meta">已解锁 <b>${summary.unlocked}</b> / ${summary.total} 项 · 成就 <b>${summary.definitionPoints}</b> / ${summary.totalPoints} + 笔记分 <b>${summary.notePoints}</b>（每篇 +${summary.notePointsPerNote}，不设上限）· 笔记 <b>${c.total}</b> 篇 · 青铜 <b>${c.bronze}</b> · 白银 <b>${c.silver}</b> · 黄金 <b>${c.gold}</b> · 非凡 <b>${c.legendary}</b></div>`;
   }
   if (list) {
     list.innerHTML = summary.list.map((a) => {
@@ -2646,9 +2689,20 @@ async function applySubtitleFile(file) {
   return applySubtitleFiles([file]);
 }
 
-/** 把选中的外挂字幕文件加入当前视频的「字幕来源」候选，并应用排序最靠前的一份。 */
+/** 把选中的外挂字幕文件加入当前视频的「字幕来源」候选，并应用排序最靠前的一份。
+ *  自导入字幕按视频剧集编码（S01E03 等）筛选：只保留编码匹配的字幕，不匹配的剔除；内封字幕不经过这里。 */
 async function applySubtitleFiles(files) {
-  const list = await readSubtitleFiles(state.video?.name || '', files);
+  const videoName = state.video?.name || '';
+  const incoming = Array.from(files || []).filter((f) => f && isSubtitleFile(f));
+  if (!incoming.length) return false;
+  const matched = matchEpisodeSubtitles(videoName, incoming.map((f) => ({ name: f.name, file: f })));
+  if (matched.code && matched.dropped.length) {
+    toast(matched.kept.length
+      ? `已按 ${matched.code} 匹配 ${matched.kept.length} 份字幕，剔除 ${matched.dropped.length} 份不匹配字幕`
+      : `已按 ${matched.code} 匹配外挂字幕：${matched.dropped.length} 份均不匹配，已剔除`, { type: matched.kept.length ? 'info' : 'warn', duration: 4200 });
+  }
+  if (!matched.kept.length) return false;
+  const list = await readSubtitleFiles(videoName, matched.kept.map((k) => k.file));
   if (!list.length) return false;
   const targets = [];
   for (const item of list) {
@@ -3174,7 +3228,9 @@ function handleFileList(files, { fromFolder = false } = {}) {
   }
   if (videos.length > 1) toast('一次播放一个视频，已选择列表里的第一个', { type: 'info' });
   const video = videos[0];
-  openLocalFile(video, { subtitleFiles: subs });
+  // 归类标签 = 视频所在文件夹的名字（文件夹选择时从 webkitRelativePath 取直接父目录；单文件选择拿不到目录时为空）
+  const folderName = folderNameFromRelativePath(video.webkitRelativePath || '');
+  openLocalFile(video, { subtitleFiles: subs, folderName });
 }
 
 function handleDroppedFiles(files) {
@@ -3194,7 +3250,7 @@ function handleDroppedFiles(files) {
   toast('拖入的文件里没有可播放的视频或 SRT / VTT 字幕', { type: 'warn' });
 }
 
-async function openLocalFile(file, { subtitleFiles = [], autoplay = false } = {}) {
+async function openLocalFile(file, { subtitleFiles = [], autoplay = false, folderName = '' } = {}) {
   if (!file) return;
   if (!isVideoFile(file)) {
     toast('这个文件看起来不是视频格式（支持 MP4 / WebM / MOV / MKV 等）', { type: 'warn' });
@@ -3208,7 +3264,7 @@ async function openLocalFile(file, { subtitleFiles = [], autoplay = false } = {}
   const subtitles = await readSubtitleFiles(file.name, subtitleFiles);
   if (seq !== loadSeq) { try { URL.revokeObjectURL(url); } catch { /* noop */ } return; }
   await startVideo({
-    seq, key, name: file.name, url, revokeUrl: true, isDemo: false, autoplay, subtitles,
+    seq, key, name: file.name, url, revokeUrl: true, isDemo: false, autoplay, subtitles, folderName,
     source: { kind: 'file', file },
   });
 }
@@ -3224,27 +3280,37 @@ async function openDemo({ autoplay = true } = {}) {
     }
   } catch { /* 没有示例字幕也能播放 */ }
   if (seq !== loadSeq) return;
-  await startVideo({ seq, key: DEMO_KEY, name: DEMO_NAME, url: 'demo/demo.webm', revokeUrl: false, isDemo: true, autoplay, subtitles: srt ? [srt] : [], source: null });
+  await startVideo({ seq, key: DEMO_KEY, name: DEMO_NAME, url: 'demo/demo.webm', revokeUrl: false, isDemo: true, autoplay, subtitles: srt ? [srt] : [], source: null, folderName: '' });
 }
 
-async function startVideo({ seq, key, name, url, revokeUrl, isDemo, autoplay, subtitle = null, subtitles = null, source = null }) {
+async function startVideo({ seq, key, name, url, revokeUrl, isDemo, autoplay, subtitle = null, subtitles = null, source = null, folderName = '' }) {
   if (state.video && state.duration) saveCurrentProgressNow();
   player.pause();
   cancelAnalysis({ silent: true });
   resetAudioFrame();
   state.duration = 0;
   const prevUrl = state.objectUrl;
-  state.video = { key, name, isDemo: Boolean(isDemo) };
+  const category = sanitizeCategory(folderName);
+  state.video = { key, name, isDemo: Boolean(isDemo), folderName: category };
   state.mediaSource = source || null;
   state.objectUrl = revokeUrl ? url : null;
   state.lastProgressAt = 0;
   clearSubtitles();
   resetEmbeddedState();
-  const subList = (Array.isArray(subtitles) ? subtitles : (subtitle && subtitle.text ? [subtitle] : []))
+  const rawSubList = (Array.isArray(subtitles) ? subtitles : (subtitle && subtitle.text ? [subtitle] : []))
     .filter((s) => s && typeof s.text === 'string' && s.text.trim() && typeof s.name === 'string')
     .map((s) => ({ name: s.name, text: s.text }));
+  // 自导入外挂字幕按视频剧集编码自动匹配：只留 S01E03 等编码一致的字幕，不匹配的剔除；内封字幕轨不受影响
+  const epMatch = matchEpisodeSubtitles(name, rawSubList);
+  const subList = epMatch.kept;
   subList.sort((a, b) => compareSubtitleNames(name, a.name, b.name));
   state.externalSubs = subList;
+  if (epMatch.code && (epMatch.kept.length || epMatch.dropped.length)) {
+    const msg = epMatch.kept.length
+      ? `已按 ${epMatch.code} 匹配 ${epMatch.kept.length} 份字幕${epMatch.dropped.length ? `，剔除 ${epMatch.dropped.length} 份不匹配字幕` : ''}`
+      : `已按 ${epMatch.code} 匹配外挂字幕：${epMatch.dropped.length} 份均不匹配，已剔除`;
+    toast(msg, { type: epMatch.kept.length ? 'info' : 'warn', duration: 4200 });
+  }
   $('#vt-file').textContent = name;
   $('#vt-pos').textContent = '';
   showWorkspace();
@@ -3281,7 +3347,7 @@ async function startVideo({ seq, key, name, url, revokeUrl, isDemo, autoplay, su
 
   const saved = state.progress[key];
   const resumeAt = saved && Number.isFinite(saved.time) && saved.time > 5 && saved.time < state.duration - 5 ? saved.time : 0;
-  recordRecentOpen(key, name, isDemo, state.duration, resumeAt);
+  recordRecentOpen(key, name, isDemo, state.duration, resumeAt, category);
   state.lastProgressAt = Date.now();
   if (resumeAt > 0) {
     await player.seekTo(resumeAt);
@@ -3311,7 +3377,7 @@ function resumeRecentEntry(key) {
   if (!entry) return;
   if (entry.isDemo) { openDemo({ autoplay: true }); return; }
   const cached = state.fileCache.get(key);
-  if (cached) { openLocalFile(cached, { autoplay: true }); return; }
+  if (cached) { openLocalFile(cached, { autoplay: true, folderName: entry.folderName || '' }); return; }
   if (key.startsWith('saf:')) {
     const item = state.native.library.videos.find((v) => `saf:${v.id}` === key) || state.safCache.get(key);
     if (item && state.native.library.hasVideoFolder) { openLibraryVideo(item.id, { autoplay: true }); return; }
@@ -3810,6 +3876,7 @@ async function generateNoteFromAI() {
     }
     await notes.createFromAnalysis({
       title, content, tags, baseImage: state.ai.image, time, videoKey, videoName, analysis: a, audioClips,
+      category: state.video?.folderName || '',
     });
     switchTab('notes');
     toast(audioClips.length ? '已生成图影笔记（含本帧角色原声）' : '已生成图影笔记，截图、讲解和批注都可以继续改', { type: 'success' });
@@ -4082,6 +4149,7 @@ function bindEvents() {
   // ---- 原声偏好（设置弹窗） ----
   $('#audio-pref-autosave')?.addEventListener('click', () => toggleAudioPref('autosave'));
   $('#audio-pref-autotrim')?.addEventListener('click', () => toggleAudioPref('autotrim'));
+  $('#classify-pref-autofolder')?.addEventListener('click', () => toggleClassifyAutoFolder());
 
   // ---- 原声选区 / 截取面板 ----
   $('#modal-audio')?.addEventListener('click', (ev) => {
@@ -4350,6 +4418,8 @@ async function init() {
   loadLexiconPrefs();
   loadAudioPrefs();
   renderAudioPrefsUI();
+  loadClassifyPrefs();
+  renderClassifyPrefsUI();
   await loadLexiconItems();
   $('#set-provider').innerHTML = Object.entries(PROVIDERS)
     .map(([id, p]) => `<option value="${esc(id)}">${esc(p.label)}</option>`).join('');
@@ -4377,6 +4447,7 @@ async function init() {
     onChange: updateNoteCount,
     onSave: () => { if (state.view === 'workspace') switchTab('notes'); },
     goTab: switchTab,
+    classifyFolder: (note) => noteClassifyFolder(note),
   });
   vocabView = new VocabView({
     onOpenNote: (id) => { notes?.openEditor(id); },
@@ -4411,6 +4482,8 @@ async function init() {
     state, get player() { return player; }, get notes() { return notes; }, version: APP_VERSION,
     get bitmapOverlay() { return bitmapOverlay; }, get vocab() { return vocabView; }, get lexiconPrefs() { return lexiconPrefs; },
     get notesView() { return notesView; },
+    get classifyPrefs() { return { ...classifyPrefs }; },
+    toggleClassifyAutoFolder,
     get achievements() { return achievementSummary(notes?.notes || []); },
     openAchievements, closeAchievements,
     setSheet, setAppMode, handleBack: handleNativeBack,

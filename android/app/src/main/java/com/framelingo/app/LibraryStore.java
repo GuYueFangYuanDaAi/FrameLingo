@@ -40,6 +40,7 @@ public class LibraryStore {
     private static final String K_NOTES_TREE = "notes_tree";
     private static final String K_NOTES_NAME = "notes_name";
     private static final String K_NOTE_FILES = "note_files";
+    private static final String K_NOTE_FOLDERS = "note_folders";
     private static final String K_SCAN_VIDEOS = "scan_videos";
     private static final String K_SCAN_AT = "scan_at";
     private static final String K_SCAN_ERROR = "scan_error";
@@ -62,6 +63,7 @@ public class LibraryStore {
         public String mime;
         public long size;
         public long lastModified;
+        public String folderName;
         public String subName;
         public String subText;
         public List<SubtitleInfo> subtitles = new ArrayList<>();
@@ -80,6 +82,7 @@ public class LibraryStore {
         long size;
         long lastModified;
         String folder;
+        String folderName;
     }
 
     private final Context ctx;
@@ -209,7 +212,9 @@ public class LibraryStore {
             } else {
                 try {
                     String rootId = DocumentsContract.getTreeDocumentId(tree);
-                    collect(tree, rootId, 0, videos, subs);
+                    String rootName = prefs.getString(K_VIDEO_NAME, "");
+                    if (rootName == null) rootName = "";
+                    collect(tree, rootId, rootName, 0, videos, subs);
                     Collections.sort(videos, (a, b) -> a.name.compareToIgnoreCase(b.name));
                     Collections.sort(subs, (a, b) -> a.name.compareToIgnoreCase(b.name));
                     // 按视频所在文件夹分组字幕：打开视频时自动把同一文件夹里的全部字幕加入字幕选择
@@ -229,6 +234,7 @@ public class LibraryStore {
                         item.size = v.size;
                         item.lastModified = v.lastModified;
                         item.mime = mimeForVideo(v.name);
+                        item.folderName = v.folderName == null ? "" : v.folderName;
                         item.id = uniqueId(v.docId, used);
                         List<DocEntry> candidates = folderSubtitlesFor(v.name, subsByFolder.get(v.folder == null ? "" : v.folder));
                         if (candidates.isEmpty()) {
@@ -256,6 +262,7 @@ public class LibraryStore {
                         vo.put("mime", item.mime);
                         vo.put("lastModified", item.lastModified);
                         vo.put("url", "/saf-video/" + item.id);
+                        vo.put("folderName", item.folderName);
                         vo.put("subName", item.subName == null ? "" : item.subName);
                         vo.put("subText", item.subText == null ? "" : item.subText);
                         vo.put("subs", subNames);
@@ -294,7 +301,7 @@ public class LibraryStore {
         return id;
     }
 
-    private void collect(Uri tree, String parentDocId, int depth, List<DocEntry> videos, List<DocEntry> subs) {
+    private void collect(Uri tree, String parentDocId, String parentFolderName, int depth, List<DocEntry> videos, List<DocEntry> subs) {
         if (depth > MAX_DEPTH) return;
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentDocId);
         String[] projection = new String[]{
@@ -318,7 +325,7 @@ public class LibraryStore {
                 if (name.startsWith(".")) continue;
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
                     if (depth < MAX_DEPTH && !SKIP_DIRS.contains(name.toLowerCase(Locale.ROOT))) {
-                        collect(tree, docId, depth + 1, videos, subs);
+                        collect(tree, docId, name, depth + 1, videos, subs);
                     }
                     continue;
                 }
@@ -331,6 +338,7 @@ public class LibraryStore {
                 e.size = size;
                 e.lastModified = modified;
                 e.folder = parentDocId;
+                e.folderName = parentFolderName == null ? "" : parentFolderName;
                 e.uri = DocumentsContract.buildDocumentUriUsingTree(tree, docId).toString();
                 if (VIDEO_EXTS.contains(ext)) videos.add(e);
                 else subs.add(e);
@@ -545,8 +553,93 @@ public class LibraryStore {
         }
     }
 
-    /** 新建或覆盖（必要时重命名）一条笔记对应的 Markdown 文件。 */
+    /** 树根目录（用户选定的笔记文件夹）文档 URI。 */
+    private Uri rootDocUri(Uri tree) {
+        return DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+    }
+
+    /** 归类子文件夹名清理：去掉 SAF 不允许的字符，最长 48 字；空串表示根目录。 */
+    public static String sanitizeFolderName(String raw) {
+        String name = raw == null ? "" : raw;
+        name = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", " ").replaceAll("\\s+", " ").trim();
+        while (name.startsWith(".")) name = name.substring(1).trim();
+        if (name.length() > 48) name = name.substring(0, 48).trim();
+        return name;
+    }
+
+    private Map<String, String> loadFolderMap() {
+        Map<String, String> map = new HashMap<>();
+        try {
+            JSONObject o = new JSONObject(prefs.getString(K_NOTE_FOLDERS, "{}"));
+            Iterator<String> it = o.keys();
+            while (it.hasNext()) { String k = it.next(); map.put(k, o.optString(k, "")); }
+        } catch (Exception ignored) { /* ignore */ }
+        return map;
+    }
+
+    private void saveFolderMap(Map<String, String> map) {
+        JSONObject o = new JSONObject();
+        try {
+            for (Map.Entry<String, String> e : map.entrySet()) o.put(e.getKey(), e.getValue() == null ? "" : e.getValue());
+        } catch (Exception ignored) { /* ignore */ }
+        prefs.edit().putString(K_NOTE_FOLDERS, o.toString()).apply();
+    }
+
+    /** 在笔记文件夹根目录下查找名为 name 的子文件夹；找不到返回 null。 */
+    private Uri findChildFolder(Uri tree, String name) {
+        Cursor c = null;
+        try {
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+            String[] projection = new String[]{
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE
+            };
+            c = resolver.query(children, projection, null, null, null);
+            if (c != null) {
+                while (c.moveToNext()) {
+                    String id = c.getString(0);
+                    String dn = c.getString(1);
+                    String mime = c.getString(2);
+                    if (dn != null && dn.equals(name) && DocumentsContract.Document.MIME_TYPE_DIR.equals(mime) && id != null) {
+                        return DocumentsContract.buildDocumentUriUsingTree(tree, id);
+                    }
+                }
+            }
+        } catch (Exception ignored) { /* ignore */ } finally {
+            if (c != null) { try { c.close(); } catch (Exception ignored) { /* ignore */ } }
+        }
+        return null;
+    }
+
+    /** 取得（必要时创建）笔记文件夹根目录下的子文件夹；创建失败返回 null。 */
+    private Uri ensureChildFolder(Uri tree, String name) {
+        Uri existing = findChildFolder(tree, name);
+        if (existing != null) return existing;
+        try {
+            return DocumentsContract.createDocument(resolver, rootDocUri(tree), DocumentsContract.Document.MIME_TYPE_DIR, name);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private Uri createFileDoc(Uri parent, String mime, String fallbackMime, String desired) {
+        Uri created = null;
+        if (mime != null && !mime.isEmpty()) {
+            try { created = DocumentsContract.createDocument(resolver, parent, mime, desired); } catch (Exception ignored) { /* fallback */ }
+        }
+        if (created == null) {
+            try { created = DocumentsContract.createDocument(resolver, parent, fallbackMime, desired); } catch (Exception ignored) { /* ignore */ }
+        }
+        return created;
+    }
+
+    /** 新建或覆盖（必要时重命名 / 移动到归类子文件夹）一条笔记对应的 Markdown 文件。 */
     public JSONObject syncNoteFile(String id, String filename, String markdown) {
+        return syncNoteFile(id, filename, markdown, "");
+    }
+
+    public JSONObject syncNoteFile(String id, String filename, String markdown, String subfolder) {
         synchronized (lock) {
             Uri tree = getNotesTree();
             if (tree == null) return fail("no-folder", "还没有指定笔记文件夹");
@@ -554,39 +647,69 @@ public class LibraryStore {
             String desired = sanitizeFilename(filename, ".md");
             String content = markdown == null ? "" : markdown;
             Map<String, String> map = loadNoteMap();
-            String oldUriStr = map.get(id);
+            Map<String, String> folders = loadFolderMap();
             try {
+                Uri root = rootDocUri(tree);
+                String targetFolder = sanitizeFolderName(subfolder);
+                Uri targetParent = root;
+                if (!targetFolder.isEmpty()) {
+                    Uri sub = ensureChildFolder(tree, targetFolder);
+                    if (sub != null) targetParent = sub;
+                    else targetFolder = ""; // 文档提供方不支持创建子文件夹：退回根目录
+                }
+                String oldUriStr = map.get(id);
+                String oldFolder = folders.containsKey(id) ? (folders.get(id) == null ? "" : folders.get(id)) : "";
                 Uri docUri = null;
                 if (oldUriStr != null && !oldUriStr.isEmpty()) {
                     Uri old = Uri.parse(oldUriStr);
                     if (docExists(old)) {
-                        docUri = old;
-                        String oldName = docName(old);
-                        if (oldName == null || !oldName.equals(desired)) {
-                            try {
-                                Uri renamed = DocumentsContract.renameDocument(resolver, old, desired);
-                                if (renamed != null) docUri = renamed;
-                            } catch (Exception ignored) {
-                                // 重命名失败（例如重名）时保留旧文件名，内容照常更新
+                        if (oldFolder.equals(targetFolder)) {
+                            docUri = old;
+                            String oldName = docName(old);
+                            if (oldName == null || !oldName.equals(desired)) {
+                                try {
+                                    Uri renamed = DocumentsContract.renameDocument(resolver, old, desired);
+                                    if (renamed != null) docUri = renamed;
+                                } catch (Exception ignored) { /* 改名失败保留旧名，内容照常更新 */ }
+                            }
+                        } else {
+                            // 归类变化或开关切换：把已有文件移动到目标子文件夹（失败则新建后删除旧文件）
+                            Uri oldParent = root;
+                            if (!oldFolder.isEmpty()) {
+                                Uri op = findChildFolder(tree, oldFolder);
+                                if (op != null) oldParent = op;
+                            }
+                            Uri moved = null;
+                            try { moved = DocumentsContract.moveDocument(resolver, old, oldParent, targetParent); } catch (Exception ignored) { /* fallback */ }
+                            if (moved != null) {
+                                docUri = moved;
+                                try {
+                                    Uri renamed = DocumentsContract.renameDocument(resolver, moved, desired);
+                                    if (renamed != null) docUri = renamed;
+                                } catch (Exception ignored) { /* ignore */ }
+                            } else {
+                                Uri created = createFileDoc(targetParent, "text/markdown", "text/plain", desired);
+                                if (created == null) return fail("create-failed", "无法在笔记文件夹里创建文件");
+                                docUri = created;
+                                try { DocumentsContract.deleteDocument(resolver, old); } catch (Exception ignored) { /* ignore */ }
                             }
                         }
                     }
                 }
                 if (docUri == null) {
-                    Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-                    Uri created = null;
-                    try { created = DocumentsContract.createDocument(resolver, parent, "text/markdown", desired); } catch (Exception ignored) { /* 某些文档提供方不支持 text/markdown */ }
-                    if (created == null) created = DocumentsContract.createDocument(resolver, parent, "text/plain", desired);
-                    if (created == null) return fail("create-failed", "无法在笔记文件夹里创建文件");
-                    docUri = created;
+                    docUri = createFileDoc(targetParent, "text/markdown", "text/plain", desired);
+                    if (docUri == null) return fail("create-failed", "无法在笔记文件夹里创建文件");
                 }
                 writeText(docUri, content);
                 map.put(id, docUri.toString());
+                folders.put(id, targetFolder);
                 saveNoteMap(map);
+                saveFolderMap(folders);
                 JSONObject ok = new JSONObject();
                 ok.put("ok", true);
                 String actual = docName(docUri);
                 ok.put("name", actual == null ? desired : actual);
+                ok.put("folder", targetFolder);
                 ok.put("bytes", content.getBytes(StandardCharsets.UTF_8).length);
                 return ok;
             } catch (SecurityException se) {
@@ -602,6 +725,7 @@ public class LibraryStore {
             Uri tree = getNotesTree();
             if (tree == null) return;
             Map<String, String> map = loadNoteMap();
+            Map<String, String> folders = loadFolderMap();
             ArrayList<String> keys = new ArrayList<>();
             keys.add(id);
             // 随笔记一起删掉它的原声旁路文件（key 形如 <noteId>#a1）
@@ -609,7 +733,9 @@ public class LibraryStore {
                 if (k != null && k.startsWith(id + "#")) keys.add(k);
             }
             boolean changed = false;
+            boolean foldersChanged = false;
             for (String k : keys) {
+                if (folders.remove(k) != null) foldersChanged = true;
                 String uriStr = map.remove(k);
                 if (uriStr == null) continue;
                 changed = true;
@@ -620,11 +746,16 @@ public class LibraryStore {
                 } catch (Exception ignored) { /* ignore */ }
             }
             if (changed) saveNoteMap(map);
+            if (foldersChanged) saveFolderMap(folders);
         }
     }
 
-    /** 新建 / 改名 / 覆盖一条笔记对应的原声旁路文件（key 形如 <noteId>#a1，内容为 base64 解码后的 WAV 字节）。 */
+    /** 新建 / 改名 / 移动 / 覆盖一条笔记对应的原声旁路文件（key 形如 <noteId>#a1，内容为 base64 解码后的 WAV 字节）。 */
     public JSONObject syncNoteAudio(String key, String filename, String mime, String base64) {
+        return syncNoteAudio(key, filename, mime, base64, "");
+    }
+
+    public JSONObject syncNoteAudio(String key, String filename, String mime, String base64, String subfolder) {
         synchronized (lock) {
             Uri tree = getNotesTree();
             if (tree == null) return fail("no-folder", "还没有指定笔记文件夹");
@@ -638,38 +769,70 @@ public class LibraryStore {
             }
             if (bytes == null || bytes.length == 0) return fail("bad-data", "原声数据为空");
             Map<String, String> map = loadNoteMap();
-            String oldUriStr = map.get(key);
+            Map<String, String> folders = loadFolderMap();
             try {
+                Uri root = rootDocUri(tree);
+                String targetFolder = sanitizeFolderName(subfolder);
+                Uri targetParent = root;
+                if (!targetFolder.isEmpty()) {
+                    Uri sub = ensureChildFolder(tree, targetFolder);
+                    if (sub != null) targetParent = sub;
+                    else targetFolder = "";
+                }
+                String oldUriStr = map.get(key);
+                String oldFolder = folders.containsKey(key) ? (folders.get(key) == null ? "" : folders.get(key)) : "";
                 Uri docUri = null;
                 if (oldUriStr != null && !oldUriStr.isEmpty()) {
                     Uri old = Uri.parse(oldUriStr);
                     if (docExists(old)) {
-                        docUri = old;
-                        String oldName = docName(old);
-                        if (oldName != null && !oldName.equals(desired)) {
-                            try {
-                                Uri renamed = DocumentsContract.renameDocument(resolver, old, desired);
-                                if (renamed != null) docUri = renamed;
-                            } catch (Exception ignored) { /* 重命名失败则保留旧名，内容照常写入 */ }
+                        if (oldFolder.equals(targetFolder)) {
+                            docUri = old;
+                            String oldName = docName(old);
+                            if (oldName != null && !oldName.equals(desired)) {
+                                try {
+                                    Uri renamed = DocumentsContract.renameDocument(resolver, old, desired);
+                                    if (renamed != null) docUri = renamed;
+                                } catch (Exception ignored) { /* 重命名失败则保留旧名，内容照常写入 */ }
+                            }
+                        } else {
+                            Uri oldParent = root;
+                            if (!oldFolder.isEmpty()) {
+                                Uri op = findChildFolder(tree, oldFolder);
+                                if (op != null) oldParent = op;
+                            }
+                            Uri moved = null;
+                            try { moved = DocumentsContract.moveDocument(resolver, old, oldParent, targetParent); } catch (Exception ignored) { /* fallback */ }
+                            if (moved != null) {
+                                docUri = moved;
+                                try {
+                                    Uri renamed = DocumentsContract.renameDocument(resolver, moved, desired);
+                                    if (renamed != null) docUri = renamed;
+                                } catch (Exception ignored) { /* ignore */ }
+                            } else {
+                                String mimeGuess = (mime == null || mime.isEmpty()) ? "audio/wav" : mime.split(";")[0];
+                                Uri created = createFileDoc(targetParent, mimeGuess, "application/octet-stream", desired);
+                                if (created == null) return fail("create-failed", "无法在笔记文件夹里创建原声文件");
+                                docUri = created;
+                                try { DocumentsContract.deleteDocument(resolver, old); } catch (Exception ignored) { /* ignore */ }
+                            }
                         }
                     }
                 }
                 if (docUri == null) {
-                    Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
                     String m = (mime == null || mime.isEmpty()) ? "audio/wav" : mime.split(";")[0];
-                    Uri created = null;
-                    try { created = DocumentsContract.createDocument(resolver, parent, m, desired); } catch (Exception ignored) { /* fallback */ }
-                    if (created == null) created = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", desired);
-                    if (created == null) return fail("create-failed", "无法在笔记文件夹里创建原声文件");
-                    docUri = created;
+                    docUri = createFileDoc(targetParent, m, "application/octet-stream", desired);
+                    if (docUri == null) return fail("create-failed", "无法在笔记文件夹里创建原声文件");
                 }
                 writeBytes(docUri, bytes);
                 map.put(key, docUri.toString());
+                folders.put(key, targetFolder);
                 saveNoteMap(map);
+                saveFolderMap(folders);
                 JSONObject ok = new JSONObject();
                 ok.put("ok", true);
                 String actual = docName(docUri);
                 ok.put("name", actual == null ? desired : actual);
+                ok.put("folder", targetFolder);
                 ok.put("bytes", bytes.length);
                 return ok;
             } catch (SecurityException se) {

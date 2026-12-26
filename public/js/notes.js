@@ -7,6 +7,7 @@ import { dbGetAllNotes, dbPutNote, dbDeleteNote } from './db.js';
 import { isNative, syncNoteFile, syncNoteAudioFile, removeNoteFile, setNativeLightBars } from './bridge.js';
 import { sanitizeAudioClips, formatAudioClock } from './audio-clip.js';
 import { noteTier, tierRank, tierDef, sanitizeNoteCount } from './note-growth.js';
+import { CATEGORY_UNCATEGORIZED, categoriesFromNotes, sanitizeCategory } from './note-category.js';
 
 const COLORS = ['#ff5a3c', '#ffd23f', '#45d6c2', '#5aa9ff', '#ffffff'];
 const COMMENT_PLACEHOLDER = '写下你的理解、疑问或记忆点…';
@@ -38,7 +39,8 @@ function isDataImageUrl(v) {
 export function buildNoteMarkdown(note, imgOverride = '', opts = {}) {
   const n = note || {};
   const lines = [`# ${n.title || '未命名笔记'}`, ''];
-  const meta = [`来自视频《${n.videoName || '本地视频'}》`, formatTime(n.time || 0), new Date(n.updatedAt || n.createdAt || Date.now()).toLocaleString('zh-CN')];
+  const category = sanitizeCategory(n.category);
+  const meta = [`来自视频《${n.videoName || '本地视频'}》`, ...(category ? [`归类：${category}`] : []), formatTime(n.time || 0), new Date(n.updatedAt || n.createdAt || Date.now()).toLocaleString('zh-CN')];
   lines.push(`> ${meta.join(' · ')}`, '');
   let img = imgOverride || n.annotatedImage || n.baseImage || '';
   if (img && !isDataImageUrl(img)) img = n.baseImage || '';
@@ -93,6 +95,7 @@ export class NotesController {
     this.notes = [];
     this.query = '';
     this.onlyCurrent = false;
+    this.categoryFilter = ''; // 笔记列表归类筛选（空串 = 全部；__none__ = 未归类）
     this.saving = false;
     this.ed = {
       open: false, noteId: null, baseNote: null, draft: null, img: null,
@@ -100,11 +103,12 @@ export class NotesController {
       tool: 'pen', color: COLORS[0], dirty: false, mode: 'edit', lastPoint: null, fresh: false,
     };
     this.el = {
-      list: $('#notes-list'), search: $('#notes-search'), filter: $('#notes-filter-current'),
+      list: $('#notes-list'), search: $('#notes-search'), filter: $('#notes-filter-current'), category: $('#notes-category-filter'), categoryBar: $('#notes-category-bar'),
       exportAll: $('#btn-notes-export'), importBtn: $('#btn-notes-import'), importInput: $('#input-notes-import'),
       modal: $('#modal-note'), canvas: $('#anno-canvas'), hint: $('#anno-hint'), annoCount: $('#anno-count'),
       comments: $('#ne-comments-list'), commentCount: $('#ne-comment-count'), addComment: $('#ne-add-comment'),
       title: $('#ne-title'), tags: $('#ne-tags'), content: $('#ne-content'), preview: $('#ne-content-preview'),
+      neCategory: $('#ne-category'), neCategoryRow: $('#ne-category-row'),
       modeBox: $('#ne-content-mode'), save: $('#ne-save'), cancel: $('#ne-cancel'), close: $('#ne-close'),
       del: $('#ne-delete'), exportOne: $('#ne-export'), seek: $('#ne-seek'), saveState: $('#ne-save-state'),
       undo: $('#anno-undo'), clear: $('#anno-clear'), sourceMeta: $('#ne-source-meta'), audio: $('#ne-audio'),
@@ -118,7 +122,8 @@ export class NotesController {
 
   async init() {
     try {
-      this.notes = await dbGetAllNotes();
+      const loaded = await dbGetAllNotes();
+      this.notes = loaded.map((n) => ({ ...n, category: sanitizeCategory(n.category) }));
     } catch (err) {
       this.notes = [];
       toast(`读取本地笔记失败：${err.message}`, { type: 'error' });
@@ -312,12 +317,15 @@ export class NotesController {
       if (action === 'clear-filter') {
         this.query = '';
         this.onlyCurrent = false;
+        this.categoryFilter = '';
         e.search.value = '';
+        if (e.category) e.category.value = '';
         this.renderList();
       }
     });
     e.search.addEventListener('input', () => { this.query = e.search.value; this.renderList(); });
     e.filter.addEventListener('click', () => { this.onlyCurrent = !this.onlyCurrent; this.renderList(); });
+    e.category?.addEventListener('change', () => { this.categoryFilter = String(e.category.value || ''); this.renderList(); });
     e.exportAll.addEventListener('click', () => this.exportAll());
     e.importBtn.addEventListener('click', () => { e.importInput.value = ''; e.importInput.click(); });
     e.importInput.addEventListener('change', async () => {
@@ -335,13 +343,29 @@ export class NotesController {
       e.filter.setAttribute('aria-pressed', String(this.onlyCurrent));
     }
     const total = this.notes.length;
+    // 归类筛选下拉：按当前笔记动态生成（全部归类 / 各视频文件夹名 / 未归类）；失效归类回到全部
+    const cats = categoriesFromNotes(this.notes);
+    if (e.category) {
+      const opts = ['<option value="">全部归类</option>', ...cats.list.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`)];
+      if (cats.hasUncategorized) opts.push(`<option value="${CATEGORY_UNCATEGORIZED}">未归类</option>`);
+      e.category.innerHTML = opts.join('');
+      const hasCats = cats.list.length > 0 || cats.hasUncategorized;
+      if (e.categoryBar) e.categoryBar.hidden = !hasCats;
+      let cf = this.categoryFilter;
+      if (cf === CATEGORY_UNCATEGORIZED && !cats.hasUncategorized) cf = '';
+      else if (cf && cf !== CATEGORY_UNCATEGORIZED && !cats.list.includes(cf)) cf = '';
+      this.categoryFilter = cf;
+      e.category.value = cf;
+    }
     const q = this.query.trim().toLowerCase();
     let filtered = [...this.notes].sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
     if (this.onlyCurrent) filtered = filtered.filter((n) => video && n.videoKey === video.key);
+    if (this.categoryFilter === CATEGORY_UNCATEGORIZED) filtered = filtered.filter((n) => !sanitizeCategory(n.category));
+    else if (this.categoryFilter) filtered = filtered.filter((n) => sanitizeCategory(n.category) === this.categoryFilter);
     if (q) {
       filtered = filtered.filter((n) => {
         const hay = [
-          n.title, n.content, n.videoName, ...(n.tags || []),
+          n.title, n.content, n.videoName, n.category, ...(n.tags || []),
           ...(n.comments || []).map((c) => c.text),
           ...(n.analysis?.dialogue || []).flatMap((d) => [d.original, d.translation]),
         ].filter(Boolean).join('\n').toLowerCase();
@@ -358,7 +382,7 @@ export class NotesController {
       } else {
         const title = q
           ? `没有找到包含「${esc(truncate(this.query.trim(), 16))}」的笔记`
-          : (this.onlyCurrent && video ? '当前视频还没有笔记' : '还没有符合条件的笔记');
+          : (this.categoryFilter ? '这个归类下还没有笔记' : (this.onlyCurrent && video ? '当前视频还没有笔记' : '还没有符合条件的笔记'));
         list.innerHTML = `<div class="empty-state notes-empty">
           <div class="empty-icon">${icon('search')}</div>
           <h3>${title}</h3>
@@ -380,7 +404,9 @@ export class NotesController {
     const source = n.videoName || '本地视频';
     const words = [];
     if (n.analysis?.language) words.push(n.analysis.language);
-    const tagsHtml = tags.map((t, i) => `<span class="note-tag${i === 0 && n.analysis?.language ? ' is-lang' : ''}">#${esc(t)}</span>`).join('') + (extraTags ? `<span class="note-tag">+${extraTags}</span>` : '');
+    const category = sanitizeCategory(n.category);
+    const catHtml = category ? `<span class="note-tag is-cat" title="归类：视频所在文件夹「${esc(category)}」">${icon('folder')}<span>${esc(category)}</span></span>` : '';
+    const tagsHtml = catHtml + tags.map((t, i) => `<span class="note-tag${i === 0 && n.analysis?.language ? ' is-lang' : ''}">#${esc(t)}</span>`).join('') + (extraTags ? `<span class="note-tag">+${extraTags}</span>` : '');
     const hasAudio = sanitizeAudioClips(n.audioClips || []).length > 0;
     const audioOn = hasAudio && this.audio.playing && this.audio.noteId === n.id;
     return `<article class="note-card" data-note-id="${esc(n.id)}">
@@ -420,16 +446,18 @@ export class NotesController {
     if (!note || !isNative()) return { ok: true, skipped: true };
     const base = safeFilename(note.title || '未命名笔记');
     const clips = sanitizeAudioClips(note.audioClips || []);
+    // 自归类：开启时把笔记写入「<视频文件夹名>影视」子文件夹（未归类 / 关闭时写根目录）
+    const folder = String(this.ctx.classifyFolder?.(note) || '');
     // 原声旁路文件：<标题>.原声1.wav、<标题>.原声2.wav……（Markdown 里以链接指向它们）
     const audioNames = clips.map((c, i) => `${base}.原声${i + 1}.wav`);
     const md = buildNoteMarkdown(note, '', { audioFiles: audioNames });
-    let res = syncNoteFile(note.id, `${base}.md`, md);
+    let res = syncNoteFile(note.id, `${base}.md`, md, folder);
     let audioErr = null;
     if (res?.ok && clips.length) {
       for (let i = 0; i < clips.length; i += 1) {
         const c = clips[i];
         const b64 = String(c.dataUrl || '').split(',')[1] || '';
-        const r = syncNoteAudioFile(`${note.id}#a${i + 1}`, audioNames[i], c.mime || 'audio/wav', b64);
+        const r = syncNoteAudioFile(`${note.id}#a${i + 1}`, audioNames[i], c.mime || 'audio/wav', b64, folder);
         if (r?.skipped) { audioErr = null; break; }
         if (!r?.ok) { audioErr = r || { ok: false }; break; }
       }
@@ -491,6 +519,7 @@ export class NotesController {
           audioClips: sanitizeAudioClips(raw.audioClips || []),
           viewCount: sanitizeNoteCount(raw.viewCount),
           listenCount: sanitizeNoteCount(raw.listenCount),
+          category: sanitizeCategory(raw.category),
           createdAt: Number(raw.createdAt) || now,
           updatedAt: Number(raw.updatedAt) || now,
         });
@@ -514,7 +543,7 @@ export class NotesController {
   }
 
   // ================= 新建 / 打开 =================
-  async createFromAnalysis({ title, content, tags, baseImage, time, videoKey, videoName, analysis, audioClips = [] }) {
+  async createFromAnalysis({ title, content, tags, baseImage, time, videoKey, videoName, analysis, audioClips = [], category = '' }) {
     const now = Date.now();
     const note = {
       id: uid('note'), title: title || '未命名笔记', content: content || '', tags: Array.isArray(tags) ? tags : [],
@@ -522,6 +551,7 @@ export class NotesController {
       videoKey: videoKey || '', videoName: videoName || '本地视频', analysis: analysis || null,
       audioClips: sanitizeAudioClips(audioClips || []),
       viewCount: 0, listenCount: 0,
+      category: sanitizeCategory(category),
       createdAt: now, updatedAt: now,
     };
     await dbPutNote(note);
@@ -572,6 +602,11 @@ export class NotesController {
     const e = this.el;
     e.title.value = draft.title || '';
     e.tags.value = (draft.tags || []).join(', ');
+    if (e.neCategory && e.neCategoryRow) {
+      const cat = sanitizeCategory(draft.category);
+      e.neCategoryRow.hidden = !cat;
+      e.neCategory.textContent = cat ? `归类：${cat}（视频所在文件夹）` : '';
+    }
     e.content.value = draft.content || '';
     e.preview.innerHTML = '';
     this.setContentMode('edit');
@@ -856,6 +891,7 @@ export class NotesController {
         videoKey: this.ed.baseNote.videoKey || '',
         videoName: this.ed.baseNote.videoName || '本地视频',
         analysis: this.ed.baseNote.analysis || null,
+        category: sanitizeCategory(this.ed.baseNote.category || draft.category),
         audioClips: sanitizeAudioClips(this.ed.baseNote.audioClips || draft.audioClips || []),
         viewCount: sanitizeNoteCount(this.ed.baseNote.viewCount ?? draft.viewCount),
         listenCount: sanitizeNoteCount(this.ed.baseNote.listenCount ?? draft.listenCount),

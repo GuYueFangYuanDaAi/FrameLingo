@@ -1,6 +1,14 @@
 # 更新日志
 
-本项目遵循按版本号递增的迭代记录。当前版本 **v2.1.0**。
+本项目遵循按版本号递增的迭代记录。当前版本 **v2.2.0**。
+
+## v2.2.0（2026-12-26）— 剧集字幕自动匹配 / 成就笔记分不设上限 / 自动归类与自归类
+
+- **外部字幕按剧集编码自动匹配（内封不检测）**：新增 `public/js/episode-match.js`（`extractEpisodeCode` 识别 `S01E03` / `s1e3` / `S01.E03` / `Season 1 Episode 3` / `1x03` / `第1季第3集` / `第3集` / `EP03` / `E03`；`matchEpisodeSubtitles` 在视频有编码时只保留编码一致的外部字幕，不匹配的剔除，视频无编码保持原样）。所有外部字幕入口（桌面文件夹 / 多选 / 拖入 / 追加字幕 / Android `getVideoSubtitles`）统一过滤并 toast 提示；内封文本 / PGS 字幕轨不受影响。
+- **成就点不设上限 + 新增 100 / 200 / 500 / 1000 篇成就**：`NOTE_POINTS_PER_NOTE = 1`，每篇笔记额外 +1 成就点（`points = definitionPoints + notePoints`，删除笔记相应减少，旧笔记计入）；新增 `notes_100` 笔记达人（+100）、`notes_200` 笔记学者（+150）、`notes_500` 笔记大师（+250）、`notes_1000` 千篇宗师（+500），共 **20 项 / 1735 定义分**；顶部按钮、成就面板分数区与元信息显示「不设上限 · 每篇笔记 +1」和「成就 a / 1735 + 笔记分 b」。
+- **自动归类 + 自归类设置**：新增 `public/js/note-category.js`；归类标签 = 视频所在文件夹名（桌面 `webkitRelativePath` 父目录 / Android 扫描视频记录 `folderName`），笔记新增 `category` 字段并在笔记编辑器 / 列表 / 笔记模式卡片显示归类胶囊，Markdown 元信息带 `归类：`；笔记模式新增「归类」筛选（全部归类 / 各归类 / 未归类，保存于 `fl.notesView.v1.category`），工作区笔记列表新增归类筛选栏与含归类的搜索。设置新增「自归类笔记到文件夹」开关（`fl.classifyPrefs.v1 = { autoFolder }`，默认关）：开启后 Android 笔记文件夹同步自动创建 `<视频文件夹名>影视` 子文件夹并把该作品笔记 Markdown 与原声写入；切换开关会 `syncAllToFolder()` 重排已有笔记；关闭移回根目录；未归类笔记始终在根目录。`NativeBridge.syncNoteFile / syncNoteAudio` 增加 subfolder 参数，`LibraryStore` 支持创建 / 查找子文件夹、`DocumentsContract.moveDocument` 移动（失败回退新建 + 删除）、folder map 与视频 `folderName` 扫描。
+- **测试**：新增 `tests/auto-classify.mjs`（4 步，C1–C4，截图 `v22-notes-category.png`）；`tests/notes-mode.mjs` 更新为 20 项 / 1735 定义分 + 笔记分（100 / 200 / 500 / 1000 / 1234 篇校验）；`tests/native-sim.mjs` 假桥支持 folder 并新增 M19（自归类子文件夹同步 / 关闭移回 / 刷新保留）；UA 断言更新为 2.2。`npm test` 共 **11 套 121 步全部通过**。
+- **版本 / APK**：`2.2.0` / `versionCode 11`；UA `framelingo/2.2`、`framelingo-android/2.2`；APK 7,037,628 字节，构建时间 2026-12-26 19:21:41，SHA-256 `6656ef28ddfc0c19807264173d1314686145a20f99f5839dbab679e5db0d67fb`。
 
 ## v2.1.0（2026-12-25）— 熔金余烬边框 + 新增白银段位
 

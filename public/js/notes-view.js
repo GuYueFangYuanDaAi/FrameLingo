@@ -1,6 +1,6 @@
 // 笔记模式（快速浏览）视图：
 // - 可自定义「每行显示 N 篇笔记」密度（1–6 列，保存在 fl.notesView.v1）
-// - 按段位范围（普通 / 青铜 / 白银 / 黄金 / 非凡）筛选；卡片显示浏览次数与读音听取次数
+// - 按段位范围（普通 / 青铜 / 白银 / 黄金 / 非凡）与归类（视频所在文件夹名）筛选；卡片显示浏览次数与读音听取次数
 // - 不同段位使用不同方框（普通 → 青铜 → 白银 → 黄金 → 非凡 逐级增加层次与色彩）
 // - 顶部展示成就进度并可打开成就面板
 import { $, esc, icon, truncate, relativeTime } from './util.js';
@@ -9,6 +9,7 @@ import {
   filterNotesByTierRange, tierCounts, achievementSummary, noteExcerpt, noteGrowth,
   NOTE_DENSITY_MIN, NOTE_DENSITY_MAX,
 } from './note-growth.js';
+import { CATEGORY_UNCATEGORIZED, categoriesFromNotes, filterNotesByCategory, sanitizeCategory } from './note-category.js';
 
 export class NotesView {
   constructor({ onOpenNote, onGoVideo, onShowAchievements } = {}) {
@@ -21,6 +22,7 @@ export class NotesView {
       density: $('#nv-density'),
       tierMin: $('#nv-tier-min'),
       tierMax: $('#nv-tier-max'),
+      category: $('#nv-category'),
       achBtn: $('#nv-achievements-btn'),
       achCount: $('#nv-ach-count'),
       achScore: $('#nv-ach-score'),
@@ -32,6 +34,7 @@ export class NotesView {
       emptyBtn: $('#nv-empty-btn'),
     };
     this.notes = [];
+    this.notesReady = false;
     this.active = false;
     this.hasSavedPrefs = false;
     this.defaultCols = this.detectDefaultCols();
@@ -107,6 +110,13 @@ export class NotesView {
       this.render();
     });
     e.achBtn?.addEventListener('click', () => this.onShowAchievements());
+    e.category?.addEventListener('change', () => {
+      const raw = String(e.category.value || '');
+      this.prefs = normalizeNotesViewPrefs({ ...this.prefs, category: raw }, this.defaultCols);
+      this.savePrefs();
+      this.applyControlValues();
+      this.render();
+    });
     e.grid?.addEventListener('click', (ev) => {
       const open = ev.target.closest('[data-nv-action="open"]');
       if (!open) return;
@@ -115,7 +125,7 @@ export class NotesView {
     });
     e.emptyBtn?.addEventListener('click', () => {
       if (!this.notes.length) { this.onGoVideo(); return; }
-      this.prefs = normalizeNotesViewPrefs({ ...this.prefs, tierMin: 0, tierMax: NOTE_TIER_MAX_RANK }, this.defaultCols);
+      this.prefs = normalizeNotesViewPrefs({ ...this.prefs, tierMin: 0, tierMax: NOTE_TIER_MAX_RANK, category: '' }, this.defaultCols);
       this.savePrefs();
       this.applyControlValues();
       this.render();
@@ -141,6 +151,7 @@ export class NotesView {
   }
 
   setNotes(notes) {
+    this.notesReady = true;
     this.notes = Array.isArray(notes) ? notes.filter((n) => n && typeof n === 'object') : [];
     this.render();
   }
@@ -165,10 +176,11 @@ export class NotesView {
     const tags = (Array.isArray(note.tags) ? note.tags : []).slice(0, this.prefs.cols >= 5 ? 1 : 3);
     const views = growth.views;
     const listens = growth.listens;
+    const category = sanitizeCategory(note.category);
     const tierBadgeIcon = growth.tier === 'none' ? '' : icon(def.icon);
-    const aria = `${title}，${def.label}段位，浏览 ${views} 次，读音 ${listens} 次`;
+    const aria = `${title}${category ? `，归类 ${category}` : ''}，${def.label}段位，浏览 ${views} 次，读音 ${listens} 次`;
     const frame = growth.tier === 'none' ? '' : '<span class="nv-frame" aria-hidden="true"><b class="g1"></b><b class="g2"></b></span>';
-    return `<article class="nv-card tier-${growth.tier}" data-note-id="${esc(note.id)}" data-tier="${growth.tier}" data-views="${views}" data-listens="${listens}" role="listitem">
+    return `<article class="nv-card tier-${growth.tier}" data-note-id="${esc(note.id)}" data-tier="${growth.tier}" data-category="${esc(category)}" data-views="${views}" data-listens="${listens}" role="listitem">
       ${frame}
       <button class="nv-open" type="button" data-nv-action="open" aria-label="${esc(aria)}">
         <span class="nv-thumb">
@@ -177,6 +189,7 @@ export class NotesView {
         </span>
         <span class="nv-body">
           <span class="nv-title">${esc(title)}</span>
+          ${category ? `<span class="nv-cat" title="归类：视频所在文件夹「${esc(category)}」">${icon('folder')}<span>${esc(category)}</span></span>` : ''}
           ${excerpt ? `<span class="nv-excerpt">${esc(excerpt)}</span>` : ''}
           ${tags.length ? `<span class="nv-tags">${tags.map((t) => `<span>#${esc(String(t).slice(0, 16))}</span>`).join('')}</span>` : ''}
           <span class="nv-meta">
@@ -199,7 +212,23 @@ export class NotesView {
     const counts = tierCounts(this.notes);
     const summary = achievementSummary(this.notes);
     const sorted = this.notes.slice().sort((a, b) => (Number(b.updatedAt || b.createdAt) || 0) - (Number(a.updatedAt || a.createdAt) || 0));
-    const visible = filterNotesByTierRange(sorted, this.prefs.tierMin, this.prefs.tierMax);
+
+    // 归类下拉：按当前笔记动态生成（全部归类 / 各视频文件夹名 / 未归类）；已不存在的归类自动回到全部
+    const cats = categoriesFromNotes(this.notes);
+    if (e.category) {
+      const opts = ['<option value="">全部归类</option>', ...cats.list.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`)];
+      if (cats.hasUncategorized) opts.push(`<option value="${CATEGORY_UNCATEGORIZED}">未归类</option>`);
+      e.category.innerHTML = opts.join('');
+      let cat = this.prefs.category;
+      if (this.notesReady) {
+        if (cat === CATEGORY_UNCATEGORIZED && !cats.hasUncategorized) cat = '';
+        else if (cat && cat !== CATEGORY_UNCATEGORIZED && !cats.list.includes(cat)) cat = '';
+        if (cat !== this.prefs.category) { this.prefs = { ...this.prefs, category: cat }; this.savePrefs(); }
+      }
+      e.category.value = cat;
+    }
+    const rangeVisible = filterNotesByTierRange(sorted, this.prefs.tierMin, this.prefs.tierMax);
+    const visible = filterNotesByCategory(rangeVisible, this.prefs.category);
     this.visible = visible;
 
     if (e.summary) {
@@ -208,12 +237,13 @@ export class NotesView {
     }
     if (e.achCount) e.achCount.textContent = `${summary.unlocked}/${summary.total}`;
     if (e.achScore) e.achScore.textContent = `${summary.points} 分`;
-    if (e.achBtn) e.achBtn.title = `查看成就：已解锁 ${summary.unlocked}/${summary.total} 项 · ${summary.points}/${summary.totalPoints} 成就点`;
+    if (e.achBtn) e.achBtn.title = `查看成就：已解锁 ${summary.unlocked}/${summary.total} 项 · 成就 ${summary.definitionPoints}/${summary.totalPoints} + 笔记分 ${summary.notePoints}（每篇 +1，不设上限）= ${summary.points} 分`;
 
     e.grid.style.setProperty('--nv-cols', String(cols));
     e.grid.dataset.cols = String(cols);
     e.grid.dataset.tierMin = String(this.prefs.tierMin);
     e.grid.dataset.tierMax = String(this.prefs.tierMax);
+    e.grid.dataset.category = this.prefs.category;
     e.grid.innerHTML = visible.map((n) => this.cardHTML(n)).join('');
     e.grid.classList.toggle('hidden', visible.length === 0);
 
@@ -225,6 +255,11 @@ export class NotesView {
           if (e.emptyTitle) e.emptyTitle.textContent = '还没有笔记';
           if (e.emptyText) e.emptyText.textContent = '在视频模式解析画面并点「生成笔记」后，笔记会出现在这里，方便快速浏览与复习。';
           if (e.emptyBtn) e.emptyBtn.textContent = '去视频模式';
+        } else if (this.prefs.category) {
+          const catLabel = this.prefs.category === CATEGORY_UNCATEGORIZED ? '未归类' : this.prefs.category;
+          if (e.emptyTitle) e.emptyTitle.textContent = '这个归类下还没有笔记';
+          if (e.emptyText) e.emptyText.textContent = `当前只看归类「${catLabel}」，其它归类或段位还有 ${counts.total} 篇笔记。`;
+          if (e.emptyBtn) e.emptyBtn.textContent = '查看全部归类';
         } else {
           const lo = tierDef(NOTE_TIER_DEFS[this.prefs.tierMin]?.id || 'none').label;
           const hi = tierDef(NOTE_TIER_DEFS[this.prefs.tierMax]?.id || 'legendary').label;

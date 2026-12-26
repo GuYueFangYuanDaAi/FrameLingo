@@ -1,9 +1,12 @@
 // 笔记成长与复习激励的纯数据逻辑（无 DOM 依赖，可在 Node 里直接测试）：
 // - 浏览 / 读音计数与段位（普通 → 青铜 5+ → 白银 15+ → 黄金 30+ → 非凡 50+）
-// - 笔记模式（快速浏览）的密度与段位范围筛选偏好
-// - 成就系统（笔记数量、青铜 / 白银 / 黄金 / 非凡段位笔记数量）
+// - 笔记模式（快速浏览）的密度 / 归类 / 段位范围筛选偏好
+// - 成就系统（笔记数量、青铜 / 白银 / 黄金 / 非凡段位笔记数量；每篇笔记额外 +1 成就点，不设上限）
+
+import { sanitizeCategory } from './note-category.js';
 
 export const NOTE_TIER_THRESHOLDS = { bronze: 5, silver: 15, gold: 30, legendary: 50 };
+export const NOTE_POINTS_PER_NOTE = 1; // 每生成一篇笔记 +1 成就点，不设上限
 
 export const NOTE_TIER_DEFS = [
   { id: 'none', label: '普通', rank: 0, minViews: 0, icon: 'note', blurb: '普通笔记框；继续回看与听读音，点亮段位' },
@@ -26,6 +29,10 @@ export const ACHIEVEMENT_DEFS = [
   { id: 'notes_5', category: 'notes', title: '笔记新秀', description: '累计生成 5 篇笔记', metric: 'notes', target: 5, points: 20 },
   { id: 'notes_20', category: 'notes', title: '知识收藏家', description: '累计生成 20 篇笔记', metric: 'notes', target: 20, points: 40 },
   { id: 'notes_50', category: 'notes', title: '复习档案馆', description: '累计生成 50 篇笔记', metric: 'notes', target: 50, points: 80 },
+  { id: 'notes_100', category: 'notes', title: '笔记达人', description: '累计生成 100 篇笔记', metric: 'notes', target: 100, points: 100 },
+  { id: 'notes_200', category: 'notes', title: '笔记学者', description: '累计生成 200 篇笔记', metric: 'notes', target: 200, points: 150 },
+  { id: 'notes_500', category: 'notes', title: '笔记大师', description: '累计生成 500 篇笔记', metric: 'notes', target: 500, points: 250 },
+  { id: 'notes_1000', category: 'notes', title: '千篇宗师', description: '累计生成 1000 篇笔记', metric: 'notes', target: 1000, points: 500 },
   // 青铜段位数量
   { id: 'bronze_1', category: 'bronze', title: '青铜启程', description: '获得 1 篇青铜段位笔记（浏览 5 次以上）', metric: 'bronze', target: 1, points: 15 },
   { id: 'bronze_3', category: 'bronze', title: '青铜收藏家', description: '获得 3 篇青铜段位笔记', metric: 'bronze', target: 3, points: 25 },
@@ -86,7 +93,7 @@ export function noteGrowth(note) {
   return { views, listens, tier, rank: def.rank, tierDef: def, toNext: viewsToNextTier(views) };
 }
 
-/** 规整快速浏览偏好：每行 1–6 篇；段位范围 0（普通）–4（非凡），下限 ≤ 上限。 */
+/** 规整快速浏览偏好：每行 1–6 篇；段位范围 0（普通）–4（非凡），下限 ≤ 上限；归类筛选（空串 = 全部）。 */
 export function normalizeNotesViewPrefs(raw, defaultCols = 4) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const fallback = Math.min(NOTE_DENSITY_MAX, Math.max(NOTE_DENSITY_MIN, Math.round(Number(defaultCols) || 4)));
@@ -100,7 +107,9 @@ export function normalizeNotesViewPrefs(raw, defaultCols = 4) {
   tierMin = Math.min(NOTE_TIER_MAX_RANK, Math.max(0, tierMin));
   tierMax = Math.min(NOTE_TIER_MAX_RANK, Math.max(0, tierMax));
   if (tierMin > tierMax) { const t = tierMin; tierMin = tierMax; tierMax = t; }
-  return { cols, tierMin, tierMax };
+  const rawCategory = typeof r.category === 'string' ? r.category : '';
+  const category = rawCategory === '__none__' ? '__none__' : sanitizeCategory(rawCategory);
+  return { cols, tierMin, tierMax, category };
 }
 
 export function tierCounts(notes = []) {
@@ -170,8 +179,11 @@ export function buildAchievements(notes = []) {
 
 export function achievementSummary(notes = []) {
   const list = buildAchievements(notes);
+  const counts = tierCounts(notes);
   const unlocked = list.filter((a) => a.unlocked);
-  const points = unlocked.reduce((sum, a) => sum + a.points, 0);
+  const definitionPoints = unlocked.reduce((sum, a) => sum + a.points, 0);
+  const notePoints = counts.total * NOTE_POINTS_PER_NOTE; // 每篇笔记 +1，不设上限
+  const points = definitionPoints + notePoints;
   const totalPoints = list.reduce((sum, a) => sum + a.points, 0);
   return {
     list,
@@ -179,7 +191,10 @@ export function achievementSummary(notes = []) {
     unlocked: unlocked.length,
     unlockedIds: unlocked.map((a) => a.id),
     points,
+    definitionPoints,
+    notePoints,
+    notePointsPerNote: NOTE_POINTS_PER_NOTE,
     totalPoints,
-    counts: tierCounts(notes),
+    counts,
   };
 }
