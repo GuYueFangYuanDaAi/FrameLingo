@@ -533,7 +533,151 @@ async function main() {
     });
 
     // ============================================================
-    await step('K5 运行期无脚本错误', async () => {
+    await step('K5 笔记模式顶部日历入口：右上控制条左侧的「学习日历」按钮打开日历；Esc / 返回键关闭仍留在笔记模式；点当天笔记进编辑器；手机端图标按钮在屏内', async () => {
+      const { context, page, errors } = await newPage({ viewport: { width: 1440, height: 900 } });
+      currentPage = page;
+      const today = SL.todayKey();
+      await page.goto(app.baseURL + '/', { waitUntil: 'networkidle' });
+      await waitFn(page, () => window.__frameLingo?.state?.view === 'landing', 10000, 'landing');
+      await page.click('#btn-demo');
+      await waitFn(page, () => window.__frameLingo.state.view === 'workspace', 10000, 'workspace');
+      // 生成一篇今天的笔记，随后切到笔记模式（日历里能看到当天记录）
+      await page.evaluate(async () => {
+        const c = document.createElement('canvas'); c.width = 160; c.height = 90;
+        const x = c.getContext('2d'); x.fillStyle = '#2e4a5a'; x.fillRect(0, 0, 160, 90);
+        x.fillStyle = '#f2b36b'; x.beginPath(); x.arc(80, 45, 20, 0, Math.PI * 2); x.fill();
+        await window.__frameLingo.notes.createFromAnalysis({
+          title: '笔记模式日历测试', content: '## 台词原文\n\n- **要点**：在笔记模式里也能打开学习日历。', tags: ['日历'], baseImage: c.toDataURL('image/jpeg', 0.82),
+          time: 1.2, videoKey: 'file:demo.webm:1:1', videoName: '示例片段 · 放学后的天台', category: '',
+        });
+      });
+      await waitFn(page, () => window.__frameLingo.notes.isEditorOpen(), 5000, 'generated note editor open');
+      await page.click('#ne-close');
+      await waitFn(page, () => !window.__frameLingo.notes.isEditorOpen(), 5000, 'generated note editor closed');
+      await page.click('#task-bar [data-app-mode="notes"]');
+      await waitFn(page, () => window.__frameLingo.state.appMode === 'notes' && !document.querySelector('#notes-screen').hidden, 5000, 'notes mode');
+      await waitFn(page, () => document.querySelectorAll('#nv-grid .nv-card').length === 1, 5000, 'notes card');
+      const layout = await page.evaluate(() => {
+        const box = (sel) => { const el = document.querySelector(sel); if (!el) return null; const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height }; };
+        const btn = document.querySelector('#nv-calendar-btn');
+        return {
+          visible: Boolean(btn && btn.getClientRects().length && getComputedStyle(btn).display !== 'none'),
+          text: btn?.innerText.trim() || '', label: btn?.getAttribute('aria-label') || '', title: btn?.getAttribute('title') || '', icons: btn?.querySelectorAll('svg').length || 0,
+          btn: box('#nv-calendar-btn'), titleBox: box('.nv-title'), controls: box('.nv-controls'), head: box('.nv-head'),
+          viewport: { w: window.innerWidth, h: window.innerHeight }, overflow: document.documentElement.scrollWidth - window.innerWidth,
+          sameAsToolbarEntry: btn === document.querySelector('#btn-notes-calendar'),
+        };
+      });
+      assert.equal(layout.visible, true, '笔记模式顶部应显示日历入口');
+      assert.match(layout.text, /学习日历/);
+      assert.equal(layout.label, '打开学习日历');
+      assert.equal(layout.title, '学习日历');
+      assert.ok(layout.icons >= 1, '日历按钮应含日历图标');
+      assert.equal(layout.sameAsToolbarEntry, false, '笔记模式入口与笔记栏工具条入口是两个独立按钮');
+      assert.ok(layout.btn.left >= layout.titleBox.right - 1, `日历按钮不应压到左侧标题区：${JSON.stringify({ btn: layout.btn, title: layout.titleBox })}`);
+      assert.ok(layout.btn.right <= layout.controls.left - 1, `日历按钮不应压到右侧控制条：${JSON.stringify({ btn: layout.btn, controls: layout.controls })}`);
+      assert.ok(layout.btn.left >= 0 && layout.btn.right <= layout.viewport.w && layout.btn.top >= 0 && layout.btn.bottom <= layout.head.bottom, '日历按钮应在视口与头部内');
+      const center = (layout.btn.left + layout.btn.right) / 2;
+      assert.ok(Math.abs(center - layout.viewport.w / 2) <= 60, `日历按钮应在顶部中央附近（中心 ${center.toFixed(1)} / 视口 ${layout.viewport.w}）`);
+      assert.ok(Math.abs((layout.btn.top + layout.btn.bottom) / 2 - (layout.controls.top + layout.controls.bottom) / 2) <= 3, '日历按钮应与右侧控制条同排垂直居中');
+      assert.ok(layout.overflow <= 1, `笔记模式头部不应横向溢出：${layout.overflow}`);
+      await page.screenshot({ path: path.join(SHOT_DIR, 'v232-notes-mode-calendar-entry.png'), animations: 'disabled' });
+
+      // 顶部按钮打开日历：仍在笔记模式，今天有 1 篇笔记记录
+      await page.click('#nv-calendar-btn');
+      await page.locator('#modal-calendar:not(.hidden)').waitFor({ state: 'visible' });
+      const inNotes = await page.evaluate((k) => {
+        const cell = document.querySelector(`#cal-grid .cal-cell[data-date="${k}"]`);
+        return {
+          appMode: window.__frameLingo.state.appMode, notesVisible: !document.querySelector('#notes-screen').hidden,
+          selected: document.querySelector('#cal-grid .cal-cell.is-selected')?.dataset.date || '',
+          created: cell?.dataset.created || '', titles: Array.from(document.querySelectorAll('#cal-notes-list .cal-created-item b')).map((b) => b.textContent),
+          dayGrade: document.querySelector('#cal-day-grade')?.textContent || '',
+        };
+      }, today);
+      assert.equal(inNotes.appMode, 'notes');
+      assert.equal(inNotes.notesVisible, true, '日历打开时笔记模式仍在底层');
+      assert.equal(inNotes.selected, today, '默认选中今天');
+      assert.equal(inNotes.created, '1', '今天应记录 1 篇新建笔记');
+      assert.deepEqual(inNotes.titles, ['笔记模式日历测试']);
+      assert.equal(inNotes.dayGrade, '稳定');
+      await page.screenshot({ path: path.join(SHOT_DIR, 'v232-notes-mode-calendar-open.png'), animations: 'disabled' });
+
+      // Esc 只关日历，仍在笔记模式
+      await page.keyboard.press('Escape');
+      await page.locator('#modal-calendar').waitFor({ state: 'hidden' });
+      const afterEsc = await page.evaluate(() => ({ appMode: window.__frameLingo.state.appMode, notesVisible: !document.querySelector('#notes-screen').hidden }));
+      assert.equal(afterEsc.appMode, 'notes', 'Esc 关闭日历后应留在笔记模式');
+      assert.equal(afterEsc.notesVisible, true);
+
+      // 返回键只关日历，仍在笔记模式
+      await page.click('#nv-calendar-btn');
+      await page.locator('#modal-calendar:not(.hidden)').waitFor({ state: 'visible' });
+      assert.equal(await page.evaluate(() => window.__frameLingo.handleBack()), true);
+      await page.locator('#modal-calendar').waitFor({ state: 'hidden' });
+      assert.equal(await page.evaluate(() => window.__frameLingo.state.appMode), 'notes', '返回键关闭日历后应留在笔记模式');
+
+      // 日历里点击当天记录打开编辑器；关闭后回到笔记模式
+      await page.click('#nv-calendar-btn');
+      await page.locator('#modal-calendar:not(.hidden)').waitFor({ state: 'visible' });
+      await page.click('#cal-notes-list .cal-created-item');
+      await waitFn(page, () => window.__frameLingo.notes.isEditorOpen(), 5000, 'calendar note editor open');
+      assert.equal(await page.evaluate(() => document.querySelector('#modal-calendar').classList.contains('hidden')), true);
+      assert.equal(await page.locator('#ne-title').inputValue(), '笔记模式日历测试');
+      await page.click('#ne-close');
+      await waitFn(page, () => !window.__frameLingo.notes.isEditorOpen(), 5000, 'calendar note editor closed');
+      const afterNote = await page.evaluate(() => ({ appMode: window.__frameLingo.state.appMode, notesVisible: !document.querySelector('#notes-screen').hidden, cardViews: document.querySelector('#nv-grid .nv-card')?.dataset.views }));
+      assert.equal(afterNote.appMode, 'notes', '从日历打开再关闭笔记后应回到笔记模式');
+      assert.equal(afterNote.notesVisible, true);
+      assert.equal(afterNote.cardViews, '1', '回看计数应刷新到笔记模式卡片');
+      assert.deepEqual(errors, [], 'K5 桌面无脚本错误');
+      await context.close();
+      currentPage = null;
+
+      // 手机竖屏：笔记模式顶部只显示日历图标按钮（隐藏文字），在屏内且可打开日历
+      const m = await newPage({ viewport: { width: 390, height: 844 }, mobile: true });
+      currentPage = m.page;
+      await m.page.goto(app.baseURL + '/', { waitUntil: 'networkidle' });
+      await waitFn(m.page, () => window.__frameLingo?.state?.view === 'landing', 10000, 'mobile landing');
+      await m.page.click('#btn-demo');
+      await waitFn(m.page, () => window.__frameLingo.state.view === 'workspace', 10000, 'mobile workspace');
+      await m.page.click('#task-bar [data-app-mode="notes"]');
+      await waitFn(m.page, () => window.__frameLingo.state.appMode === 'notes' && !document.querySelector('#notes-screen').hidden, 5000, 'mobile notes mode');
+      await m.page.waitForTimeout(150);
+      const mob = await m.page.evaluate(() => {
+        const btn = document.querySelector('#nv-calendar-btn');
+        const b = btn.getBoundingClientRect();
+        const controls = document.querySelector('.nv-controls').getBoundingClientRect();
+        const label = btn.querySelector('.nv-cal-label');
+        return {
+          visible: btn.getClientRects().length > 0 && getComputedStyle(btn).display !== 'none',
+          left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height,
+          labelDisplay: getComputedStyle(label).display,
+          controlsTop: controls.top, overflow: document.documentElement.scrollWidth - window.innerWidth,
+          viewportW: window.innerWidth,
+        };
+      });
+      assert.equal(mob.visible, true);
+      assert.ok(mob.left >= 0 && mob.right <= mob.viewportW, `手机笔记模式日历按钮应在屏内：${JSON.stringify(mob)}`);
+      assert.ok(mob.right <= mob.viewportW - 8, '日历按钮应留出右侧安全边距');
+      assert.ok(mob.width >= 34 && mob.height >= 34, `手机日历按钮触控面积应足够：${mob.width}×${mob.height}`);
+      assert.equal(mob.labelDisplay, 'none', '手机窄屏隐藏文字，只留日历图标');
+      assert.ok(mob.bottom <= mob.controlsTop + 1, '日历按钮应在第一行标题区、位于控制条上方');
+      assert.ok(mob.overflow <= 1, `手机笔记模式头部不应横向溢出：${mob.overflow}`);
+      await m.page.screenshot({ path: path.join(SHOT_DIR, 'v232-notes-mode-calendar-mobile.png'), animations: 'disabled' });
+      await m.page.click('#nv-calendar-btn');
+      await m.page.locator('#modal-calendar:not(.hidden)').waitFor({ state: 'visible' });
+      assert.equal(await m.page.evaluate(() => window.__frameLingo.state.appMode), 'notes');
+      assert.equal(await m.page.evaluate(() => window.__frameLingo.handleBack()), true);
+      await m.page.locator('#modal-calendar').waitFor({ state: 'hidden' });
+      assert.equal(await m.page.evaluate(() => window.__frameLingo.state.appMode), 'notes', '手机返回键只关日历');
+      assert.deepEqual(m.errors, [], 'K5 手机无脚本错误');
+      await m.context.close();
+      currentPage = null;
+    });
+
+    // ============================================================
+    await step('K6 运行期无脚本错误', async () => {
       const all = errorBuckets.flat();
       assert.deepEqual(all, [], `页面不应出现脚本 / 控制台错误：${all.slice(0, 3).join('\n')}`);
     });

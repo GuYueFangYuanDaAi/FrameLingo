@@ -2098,6 +2098,17 @@ body.in-notes .task-bar { background: #07090d; border-top-color: rgba(255, 255, 
 .nv-title-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .nv-title-text h2 { margin: 0; font-size: clamp(18px, 2vw, 23px); font-weight: 700; letter-spacing: 0.01em; line-height: 1.25; color: var(--text); }
 .nv-summary { font-size: 11.5px; line-height: 1.4; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62vw; }
+.nv-cal-btn {
+  -webkit-appearance: none; appearance: none; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 38px; margin-left: auto; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.045); color: var(--text2);
+  font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, color 0.18s, transform 0.1s;
+}
+.nv-cal-btn:hover { background: rgba(232, 166, 109, 0.12); border-color: var(--accent-line); color: var(--accent-2); }
+.nv-cal-btn:active { transform: scale(0.97); }
+.nv-cal-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.nv-cal-btn .ic { width: 16px; height: 16px; }
 .nv-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .nv-control {
   display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px 0 12px;
@@ -2461,6 +2472,8 @@ body.in-notes .task-bar { background: #07090d; border-top-color: rgba(255, 255, 
   .nv-title-text h2 { font-size: 18px; }
   .nv-control { height: 34px; padding: 0 8px 0 10px; font-size: 11px; }
   .nv-control select { height: 24px; font-size: 11px; padding: 0 20px 0 8px; }
+  .nv-cal-btn { height: 34px; padding: 0 11px; gap: 5px; font-size: 11.5px; }
+  .nv-cal-btn .ic { width: 15px; height: 15px; }
   .nv-ach-btn { height: 34px; padding: 0 10px; font-size: 11.5px; }
   .nv-ach-btn em { display: none; }
   .nv-controls { flex-wrap: wrap; overflow: visible; }
@@ -2482,6 +2495,10 @@ body.in-notes .task-bar { background: #07090d; border-top-color: rgba(255, 255, 
 @media (max-width: 420px) {
   .nv-grid[data-cols="5"] .nv-stat span, .nv-grid[data-cols="6"] .nv-stat span { display: none; }
   .nv-grid[data-cols="3"] .nv-stat span { display: inline; }
+}
+@media (max-width: 480px) {
+  .nv-cal-btn { width: 36px; padding: 0; }
+  .nv-cal-label { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .nv-card { transition: none; }

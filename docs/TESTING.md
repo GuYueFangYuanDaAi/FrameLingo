@@ -4,7 +4,7 @@
 
 ```bash
 npm install       # 仅安装开发依赖 playwright-core（运行应用不需要）
-npm test          # 13 套离线端到端测试，共 132 步
+npm test          # 13 套离线端到端测试，共 133 步
 ```
 
 - 测试在随机空闲端口启动临时 `server.mjs`，并启动本机 Mock AI 上游（`tests/mock-ai.mjs`，OpenAI 兼容，不访问外网）。
@@ -21,7 +21,7 @@ npm test          # 13 套离线端到端测试，共 132 步
 | `npm run test:lexicons` | `tests/lexicons.mjs` | 7 |
 | `npm run test:vocab` | `tests/vocab.mjs` | 10 |
 | `npm run test:notes` | `tests/notes-mode.mjs` | 7 |
-| `npm run test:calendar` | `tests/study-calendar.mjs` | 5 |
+| `npm run test:calendar` | `tests/study-calendar.mjs` | 6 |
 | `npm run test:tablet` | `tests/tablet-ui.mjs` | 5 |
 | `npm run test:classify` | `tests/auto-classify.mjs` | 5 |
 | `npm run test:audio` | `tests/audio.mjs` | 8 |
@@ -29,7 +29,7 @@ npm test          # 13 套离线端到端测试，共 132 步
 | `npm run test:embedded` | `tests/embedded-subs.mjs` | 15 |
 | `npm run test:pgs` | `tests/pgs.mjs` | 12 |
 
-最近一次全量结果（v2.3.1）：**13 套 132 步全部通过**。
+最近一次全量结果（v2.3.2）：**13 套 133 步全部通过**。
 
 ## 各套覆盖范围
 
@@ -68,13 +68,14 @@ npm test          # 13 套离线端到端测试，共 132 步
 - N6 手机 390×844：4 张卡片（普通 / 青铜 / 白银 / 黄金）默认 2 列、第一行 2 篇、三按钮任务栏与标题控制栏在屏内、无横向溢出；密度 1 列与 3 列；返回键退出。
 - N7：所有上下文无脚本 / 控制台错误。截图 `v20-notes-01-single-card.png` … `v20-notes-06-mobile-dense.png`。
 
-### 7. `tests/study-calendar.mjs`（5 步）
+### 7. `tests/study-calendar.mjs`（6 步）
 
 - K1 纯模块：`dateKeyOf` / `addDays`（跨年）/ `parseDateKey` 非法日期；`weekRangeOf` 周一起始、`monthRangeOf` 月末与闰年、`buildMonthGrid` 42 格；`normalizeStudyLog` 规整与非法键丢弃；`recordStudyEvent` 新建 / 回看 / 读音计数与同日回看去重；`seedStudyLogFromNotes` 按 `createdAt` 补登且不覆盖既有计数；五档日 / 周 / 月评价与得分（新建 ×10 + 回看 ×3 + 读音 ×1）；`notesRecordedOnDay` / `notesReviewedOnDay`。
 - K2 桌面空日历：笔记栏 `#btn-notes-calendar` 打开 `#modal-calendar`；42 格、今天默认选中、三张「未开始」评价卡与空态文案、当天记录 0 篇且回看区隐藏；上 / 下月与今天切换；Esc、返回键、关闭按钮关闭且停留在工作区。
 - K3 学习记录与评价：4 篇种子笔记（今天 / 前两天 / 本周早先 / 八天前）+ 已有日志 → 补登后当天计数保留既有回看与读音；日历格子与三张评价卡和纯模块结果一致；点击日期切换当天详情，点击今天恢复回看列表；点击笔记打开编辑器并记回看 +1；`countListen`、新建笔记（fresh 会话不计读音）、再回看与读音后日志、评价等级实时更新并写入 `fl.studyLog.v1`；刷新后保留。
 - K4 手机 390×844：日历入口与弹层在屏内，月历在上、评价 / 笔记在下单列，42 格可点，无横向溢出；点日期后返回键关闭并停留工作区。截图 `v23-calendar-mobile.png`。
-- K5 运行期无脚本 / 控制台错误。截图 `v23-calendar-empty.png`、`v23-calendar-activity.png`、`v23-calendar-mobile.png`。
+- K5 笔记模式顶部「学习日历」入口：桌面 1440×900 生成笔记后切到笔记模式，断言 `#nv-calendar-btn` 文字 / 图标 / `aria-label`、不压标题区与右侧控制条、在视口与头部内、中心在视口中心 ±60px 内且与右侧控制条同排垂直居中、无横向溢出；点击打开 `#modal-calendar` 且 `appMode` 仍为 `notes`、今天 `created=1`、评价「稳定」、当天记录列出测试笔记；Esc 与 `handleBack()` 只关日历并留在笔记模式；从日历点当天笔记打开编辑器、关闭后回到笔记模式且卡片 `data-views=1`；手机 390×844 笔记模式中按钮为 36×34 图标（文字隐藏）、在屏内、控制条上方、无横向溢出，打开日历后返回键只关日历。截图 `v232-notes-mode-calendar-entry.png`、`v232-notes-mode-calendar-open.png`、`v232-notes-mode-calendar-mobile.png`。
+- K6 运行期无脚本 / 控制台错误。另截图 `v23-calendar-empty.png`、`v23-calendar-activity.png`、`v23-calendar-mobile.png`。
 
 ### 8. `tests/tablet-ui.mjs`（5 步）
 

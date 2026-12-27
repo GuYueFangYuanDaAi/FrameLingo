@@ -46,7 +46,7 @@ import {
   clampAudioRange, captureVideoAudio, isAudioCaptureSupported, sanitizeAudioClips,
 } from './audio-clip.js';
 
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.3.2';
 const LS_RECENT = 'fl.recent.v1';
 const LS_LEXICON_PREFS = 'fl.lexiconPrefs.v1';
 const LS_AUDIO_PREFS = 'fl.audioPrefs.v1';
@@ -4337,6 +4337,7 @@ function bindEvents() {
   $('#modal-help')?.addEventListener('mousedown', (ev) => { if (ev.target === ev.currentTarget) closeHelp(); });
   // ---- 成就面板 ----
   $('#btn-notes-calendar')?.addEventListener('click', () => openStudyCalendar());
+  $('#nv-calendar-btn')?.addEventListener('click', () => openStudyCalendar());
 
   $('#modal-achievements')?.addEventListener('click', (ev) => {
     if (ev.target.closest('[data-close="achievements"]')) closeAchievements();

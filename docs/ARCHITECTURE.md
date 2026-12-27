@@ -181,6 +181,12 @@ video (HTMLVideoElement)
 - **紧凑音量**：`index.html` 的 `#vol-control.ctrl-center` 内含 `#btn-mute` 与 `#vol-pop`（`#vol-pop-val` 百分比、`#volume` 滑条、`#btn-mute-pop` 静音 / 取消静音）。紧凑查询下 `.vol-pop` 绝对定位在按钮上方且默认 `display:none`，滑条使用 `writing-mode: vertical-lr; direction: rtl`。`Player.isCompactVolume()` 以 `getComputedStyle(#vol-pop).position === 'absolute'` 判定；紧凑时 `#btn-mute` 点击开关 `.is-vol-open` 与 `aria-expanded`（不直接静音），`#btn-mute-pop` 与 `M` 键执行 `toggleMute()`；`onVolumeChange()` 同步图标、标题、滑条值、`--vol`、百分比与 `fl.volume.v1`。文档 `pointerdown` 在 `.vol-control` 之外时收起，全局 Esc 在 `app.js onGlobalKeydown` 中优先收浮层；`ResizeObserver` 监听 `#vol-control` 跨断点时调用 `syncVolumeMode()`。
 - **默认预览**：`NotesController.openEditor(id, { count = true, mode = 'preview' })` 把 `ed.mode` 设为 `startMode`（非 `'edit'` 时即 `'preview'`）并调用 `setContentMode(startMode)`；`createFromAnalysis` 仍以 `{ count: false }` 打开（`fresh=true`）。`setContentMode('preview')` 渲染 `renderMarkdown(content)` 到 `#ne-content-preview` 并隐藏 `#ne-content`；编辑输入时若处于预览会实时 `updatePreview()`。
 
+## 8.8 笔记模式顶部学习日历入口（v2.3.2）
+
+- `#notes-screen > .nv-head` 现有三个直接子项：`.nv-title`、`#nv-calendar-btn.nv-cal-btn`、`.nv-controls`。`.nv-head` 仍为 `display:flex; flex-wrap:wrap; justify-content:space-between`；`.nv-cal-btn { margin-left:auto; flex:none }` 使桌面单行时按钮贴近右侧控制条左侧并落在顶部中部（1440px 下按钮约 650–746px，接近视口中心 720px），空间不足时控制条自动换行、日历按钮随第一行右对齐；≤480px 隐藏 `.nv-cal-label`、按钮宽 36px。
+- 事件：`app.js` 绑定 `#nv-calendar-btn` → `openStudyCalendar()`（与笔记栏 `#btn-notes-calendar` 同一函数、同一 `#modal-calendar`）。`handleNativeBack()` 与 `onGlobalKeydown()` 中日历关闭分支在 `state.appMode === 'notes'` 退出判断之前，因此关闭日历不会离开笔记模式；日历内点击笔记走 `StudyCalendar.onOpenNote` → `notes.openEditor(id)`，关闭编辑器回到笔记模式。
+- 视觉：高 38px 深色描边胶囊（`--line` / 白色 4.5% 底），图标 16px，悬停杏橙柔光；≤700px 高 34px。
+
 ## 9. 隐私与安全
 
 - API Key 只写入本机 `localStorage`（Android 应用私有目录 WebView 存储）；不写入笔记、导出文件或代码仓库。
