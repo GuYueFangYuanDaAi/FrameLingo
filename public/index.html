@@ -161,7 +161,7 @@
           <span class="dz-icon">
             <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></svg>
           </span>
-          <span class="dz-text"><b>把视频或字幕拖到这里</b></span>
+          <span class="dz-text"><b>拖入视频或字幕</b></span>
           <span class="dz-cta">选择文件</span>
         </button>
         <section class="recent" id="landing-recent" hidden aria-label="最近观看">
@@ -366,7 +366,7 @@
           <div class="panel-tools notes-tools">
             <div class="search-box">
               <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-              <input id="notes-search" type="search" placeholder="搜索标题、台词、标签或批注…" autocomplete="off" aria-label="搜索笔记">
+              <input id="notes-search" type="search" placeholder="搜索笔记" autocomplete="off" aria-label="搜索笔记">
             </div>
             <button id="notes-filter-current" class="filter-pill" type="button" aria-pressed="false" title="只看当前视频的笔记">仅本片</button>
             <button id="btn-notes-export" class="tool-icon-btn" type="button" title="导出全部笔记备份 (JSON)" aria-label="导出全部笔记备份">
@@ -374,6 +374,9 @@
             </button>
             <button id="btn-notes-import" class="tool-icon-btn" type="button" title="导入笔记备份 (JSON)" aria-label="导入笔记备份">
               <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></svg>
+            </button>
+            <button id="btn-notes-calendar" class="tool-icon-btn" type="button" title="学习日历" aria-label="打开学习日历">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 9.5h17M8 3.5V6M16 3.5V6"/><path d="M8 13h2M11 13h2M14 13h2M8 16.5h2M11 16.5h2"/></svg>
             </button>
             <input id="input-notes-import" type="file" accept=".json,application/json" hidden>
           </div>
@@ -410,7 +413,7 @@
       <div class="drop-ic">
         <svg class="ic" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></svg>
       </div>
-      <b>松开鼠标，打开文件</b>
+      <b>松开即可打开</b>
     </div>
   </div>
 
@@ -421,7 +424,7 @@
     </div>
     <div id="lx-empty" class="lx-empty hidden">
       <b id="lx-empty-title">词表是空的</b>
-      <span>在「设置 › 自定义词库」里启用内置词表或导入自己的词库后，这里会列出所有词条。</span>
+      <span>在设置中启用内置词表或导入自定义词库。</span>
     </div>
     <div id="lx-filter" class="lx-filter hidden" role="tablist" aria-label="选择单词表"></div>
     <div id="lx-top" class="lx-top">
@@ -432,7 +435,7 @@
     <div id="lx-search-bar" class="lx-search-bar hidden" role="search">
       <div class="lx-search-pill">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-        <input id="lx-search-input" type="search" placeholder="搜索词表里的单词或读音" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="搜索词表">
+        <input id="lx-search-input" type="search" placeholder="搜索单词或读音" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="搜索词表">
         <button id="lx-search-close" class="lx-search-close" type="button" aria-label="关闭搜索" title="关闭搜索">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
@@ -491,7 +494,7 @@
       <div id="nv-empty" class="nv-empty hidden">
         <span class="nv-empty-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 016.5 3H18a1.5 1.5 0 011.5 1.5V21l-7.2-4.2L5 21V4.5z"/><path d="M9 8h6M9 11.5h4"/></svg></span>
         <b id="nv-empty-title">还没有笔记</b>
-        <span id="nv-empty-text">在视频模式解析画面并点「生成笔记」后，笔记会出现在这里。</span>
+        <span id="nv-empty-text">在视频模式解析后生成笔记，即可在这里浏览。</span>
         <button id="nv-empty-btn" class="btn btn-ghost sm" type="button">去视频模式</button>
       </div>
     </div>
@@ -537,7 +540,7 @@
           </div>
         </div>
         <form id="profile-rename-form" class="profile-rename hidden" autocomplete="off">
-          <input id="profile-rename-input" type="text" maxlength="24" placeholder="档案名称（最多 24 字）" aria-label="档案名称">
+          <input id="profile-rename-input" type="text" maxlength="24" placeholder="档案名称" aria-label="档案名称">
           <button id="profile-rename-ok" class="btn btn-primary sm" type="submit">确定</button>
           <button id="profile-rename-cancel" class="btn btn-ghost sm" type="button">取消</button>
         </form>
@@ -603,14 +606,14 @@
         <div class="audio-pref-row">
           <div class="audio-pref-text">
             <b>生成笔记时自动保存本帧原声</b>
-            <span>开启：生成笔记会自动截取当前句原声并存入笔记；关闭：可在解析结果下方手动「存入笔记」</span>
+            <span>生成笔记时自动截取当前句原声；关闭后可手动存入</span>
           </div>
           <button id="audio-pref-autosave" class="lex-switch" type="button" role="switch" aria-checked="true" aria-label="生成笔记时自动保存本帧原声"><i></i></button>
         </div>
         <div class="audio-pref-row">
           <div class="audio-pref-text">
             <b>原声自动纠错（自动收紧静音）</b>
-            <span>按声音能量裁掉首尾静音、向真实发声位置扩展，修正不精确的字幕时间；可随时手动调整选区</span>
+            <span>按音量收紧首尾静音并补回尾音，可手动调整选区</span>
           </div>
           <button id="audio-pref-autotrim" class="lex-switch" type="button" role="switch" aria-checked="true" aria-label="原声自动纠错"><i></i></button>
         </div>
@@ -619,7 +622,7 @@
         <div class="audio-pref-row">
           <div class="audio-pref-text">
             <b>自归类笔记到文件夹</b>
-            <span>笔记始终按视频所在文件夹名打上归类标签；开启后，Android 版写入笔记文件夹时会自动创建「〈视频文件夹名〉影视」子文件夹，把对应影视作品的笔记与原声都放进去（关闭则写回根目录）</span>
+            <span>按视频文件夹名归类；开启后 Android 笔记同步到「〈归类〉影视」子文件夹</span>
           </div>
           <button id="classify-pref-autofolder" class="lex-switch" type="button" role="switch" aria-checked="false" aria-label="自归类笔记到文件夹"><i></i></button>
         </div>
@@ -639,7 +642,7 @@
       </div>
       <label class="form-field">
         <span>附加讲解要求</span>
-        <textarea id="set-extra" rows="3" maxlength="800" placeholder="例如：重点讲解关西腔与省略句；只解释画面里出现的英文台词……"></textarea>
+        <textarea id="set-extra" rows="3" maxlength="800" placeholder="例如：重点讲解关西腔与省略句"></textarea>
       </label>
       <div id="provider-note" class="provider-note"></div>
       <div id="settings-test-result" class="test-result hidden" role="status"></div>
@@ -658,44 +661,41 @@
 </div>
 
 <!-- ================= 使用指南弹窗 ================= -->
+<!-- ================= 使用指南 ================= -->
 <div id="modal-help" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
   <div class="sheet help-sheet">
     <header class="sheet-head">
       <div>
-        <h2 id="help-title">三步，把这一帧变成你的笔记</h2>
-        <p>先配置一个支持图片理解的模型 API，然后打开视频，随时停在不懂的那一句。</p>
+        <h2 id="help-title">使用指南</h2>
+        <p>配置模型，打开视频，解析当前帧并收进笔记。</p>
       </div>
       <button class="icon-close" type="button" data-close="help" aria-label="关闭指南"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </header>
     <div class="sheet-body help-body">
       <div class="help-steps">
-        <div class="help-step"><i>1</i><div><b>配置模型</b><span>点右上角「模型设置」，选厂商、填 API Key 与视觉模型，测试连接后保存。密钥只存在这台设备上。</span></div></div>
-        <div class="help-step"><i>2</i><div><b>停帧 · AI 解析</b><span>打开本地视频（或 Android 上选择视频文件夹自动扫描）。停在想看懂的画面，按 <kbd>A</kbd> 或点「AI 解析本帧」，AI 会读出台词并讲解生词、语法与语感。</span></div></div>
-        <div class="help-step"><i>3</i><div><b>生成笔记 · 批注</b><span>在解析结果下方点「生成笔记」，截图和 AI 讲解会一起收进笔记。你可以在编辑器里改标题、改讲解、添标签，在画面上圈画，还能写下自己的文字批注。</span></div></div>
+        <div class="help-step"><i>1</i><div><b>配置模型</b><span>在「模型设置」选择厂商、填写 API Key 与视觉模型，测试连接后保存。密钥仅存本机。</span></div></div>
+        <div class="help-step"><i>2</i><div><b>解析当前帧</b><span>打开本地视频，停在想理解的画面，按 <kbd>A</kbd> 或点「AI 解析本帧」。</span></div></div>
+        <div class="help-step"><i>3</i><div><b>生成笔记</b><span>在解析结果下方点「生成笔记」，可加标签、圈画画面与文字批注。</span></div></div>
       </div>
       <div class="help-columns">
         <div>
           <h3>快捷键</h3>
           <dl class="shortcut-list">
             <div><dt><kbd>空格</kbd> / <kbd>K</kbd></dt><dd>播放 / 暂停</dd></div>
-            <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>后退 / 前进 5 秒</dd></div>
+            <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>±5 秒</dd></div>
             <div><dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>上一帧 / 下一帧</dd></div>
-            <div><dt><kbd>A</kbd></dt><dd>AI 解析当前这一帧</dd></div>
-            <div><dt><kbd>T</kbd></dt><dd>显示 / 隐藏画面字幕</dd></div>
-            <div><dt><kbd>M</kbd></dt><dd>静音 / 恢复声音</dd></div>
-            <div><dt><kbd>F</kbd></dt><dd>全屏（可连同学习面板一起全屏）</dd></div>
-            <div><dt><kbd>Esc</kbd></dt><dd>关闭弹窗 / 退出全屏</dd></div>
-            <div><dt><kbd>Ctrl</kbd> + <kbd>S</kbd></dt><dd>在笔记编辑器中保存笔记</dd></div>
+            <div><dt><kbd>A</kbd></dt><dd>AI 解析当前帧</dd></div>
+            <div><dt><kbd>T</kbd> / <kbd>M</kbd> / <kbd>F</kbd></dt><dd>字幕 / 静音 / 全屏</dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd>关闭或退出</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>S</kbd></dt><dd>保存笔记</dd></div>
           </dl>
         </div>
         <div class="help-notes">
-          <h3>小贴士</h3>
+          <h3>说明</h3>
           <ul>
-            <li><b>硬字幕也能读：</b>画面自带字幕时，不需要额外字幕文件，AI 直接识别图片里的台词。</li>
-            <li><b>软字幕作参考：</b>加载 SRT / VTT 字幕后，AI 解析时会把当前这一句字幕作为参考；字幕偏移可用 <b>−0.5s / +0.5s</b> 校准。Android 上会自动匹配视频同名的字幕文件。</li>
-            <li><b>笔记存在哪：</b>浏览器版笔记存在 IndexedDB，可导出 JSON 备份；Android 版还会把每条笔记以 Markdown（内嵌截图）写入你指定的笔记文件夹，改名、删除会同步。</li>
-            <li><b>视频解码：</b>视频由系统 WebView / 浏览器解码，推荐 MP4（H.264 / AAC）或 WebM；部分 MKV / HEVC 影片可能无法播放，可先转封装。</li>
-            <li><b>DeepSeek 官方协议：</b>在「模型设置」选择 DeepSeek 厂商会填入官方接口与 <code>deepseek-flash</code>（支持图片理解），填上 DeepSeek API Key 即可解析画面；<code>deepseek-v4-pro</code> 目前仅支持文本，不适合截图解析。</li>
+            <li><b>硬字幕</b>：无需字幕文件，AI 直接读画面文字。</li>
+            <li><b>外挂字幕</b>：当前句会随截图发给模型；偏移可用 −0.5s / +0.5s 校准。</li>
+            <li><b>笔记</b>：本机 IndexedDB 保存，可导出 JSON；Android 笔记文件夹同步 Markdown 与原声。</li>
           </ul>
         </div>
       </div>
@@ -772,7 +772,7 @@
       <section class="ne-fields" aria-label="笔记内容">
         <div>
           <label class="ne-label" for="ne-title">标题</label>
-          <input id="ne-title" class="ne-title-input" type="text" maxlength="80" placeholder="给这条笔记起个名字" autocomplete="off">
+          <input id="ne-title" class="ne-title-input" type="text" maxlength="80" placeholder="笔记标题" autocomplete="off">
         </div>
         <div id="ne-category-row" class="ne-category-row" hidden>
           <span class="ne-label">归类</span>
@@ -840,20 +840,20 @@
     <div class="sheet-body lexicon-body">
       <section id="lexicon-builtin" class="lexicon-builtin" aria-label="内置词表">
         <div class="lexicon-builtin-head">
-          <div class="lexicon-builtin-text"><b>内置词表</b><span id="lexicon-builtin-hint">考级模式自动匹配，补足自定义命中</span></div>
+          <div class="lexicon-builtin-text"><b>内置词表</b><span id="lexicon-builtin-hint">考级自动匹配 · 补足自定义命中</span></div>
           <button id="builtin-lexicon-toggle" class="lex-switch" type="button" role="switch" aria-checked="true" aria-label="启用内置词表" title="启用 / 屏蔽内置词表"><i></i></button>
         </div>
         <div id="lexicon-builtin-rows" class="lexicon-builtin-rows">
           <div class="lexicon-builtin-row">
-            <div class="lexicon-builtin-text"><b>日语 N2 内置高频词表</b><span>考级模式自动匹配，补足自定义命中</span></div>
+            <div class="lexicon-builtin-text"><b>日语 N2 内置高频词表</b><span>考级自动匹配 · 补足自定义命中</span></div>
             <span class="lexicon-badge is-builtin" data-builtin-badge>内置 · 始终启用</span>
           </div>
           <div class="lexicon-builtin-row">
-            <div class="lexicon-builtin-text"><b>英语四六级内置高频词表</b><span>考级模式自动匹配，补足自定义命中</span></div>
+            <div class="lexicon-builtin-text"><b>英语四六级内置高频词表</b><span>考级自动匹配 · 补足自定义命中</span></div>
             <span class="lexicon-badge is-builtin" data-builtin-badge>内置 · 始终启用</span>
           </div>
         </div>
-        <p class="lexicon-rule">同一模式下最多绑定 3 个自定义词库。解析时自定义词库命中优先，内置词表补足，最多 8 个候选。关闭上方开关可完全屏蔽内置词表，只启用自定义词库。</p>
+        <p class="lexicon-rule">同一模式下最多绑定 3 个自定义词库；自定义命中优先、内置补足（最多 8 个候选）。关闭开关后仅用自定义词库。</p>
       </section>
       <section class="lexicon-import" aria-label="导入自定义词库">
         <div class="lexicon-sec-head">
@@ -867,18 +867,18 @@
           </div>
         </div>
         <div class="lexicon-import-row">
-          <input id="lexicon-import-name" type="text" maxlength="40" placeholder="词库名称（可选，最多 40 字）" autocomplete="off" aria-label="词库名称">
+          <input id="lexicon-import-name" type="text" maxlength="40" placeholder="词库名称（可选）" autocomplete="off" aria-label="词库名称">
           <button id="btn-lexicon-import" class="btn btn-primary sm" type="button">
             <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></svg>
             <span>导入文件</span>
           </button>
         </div>
-        <p class="lexicon-import-note">支持 CSV、TSV、TXT、JSON，单个文件不超过 5MB、最多 30,000 条；自动去重并识别语言。</p>
+        <p class="lexicon-import-note">支持 CSV / TSV / TXT / JSON，单文件 ≤ 5MB、最多 30,000 条；自动去重并识别语言。</p>
         <div class="lexicon-format-hint" aria-label="CSV 标准格式示例">
           <b>CSV 标准格式（UTF-8，第一行表头）</b>
           <code>word,reading,meaning,pos,level</code>
           <code>夕日,ゆうひ,夕阳,名词,N2 核心</code>
-          <span>最少只需 word（词形）一列；读音 / 释义 / 词性 / 级别可留空，中文表头「单词,读音,释义,词性,级别」也能识别。可点上方「CSV」下载可导入模板。</span>
+          <span>最少只需 word（词形）一列，其余可留空；中文表头也能识别。可下载 CSV 模板。</span>
         </div>
         <div id="lexicon-import-preview" class="lexicon-preview hidden" role="status"></div>
       </section>
@@ -903,7 +903,7 @@
     <header class="sheet-head">
       <div>
         <h2 id="ach-title">成就</h2>
-        <span class="ach-head-sub">根据笔记数量（1 / 5 / 20 / 50 / 100 / 200 / 500 / 1000 篇），以及青铜 / 白银 / 黄金 / 非凡段位笔记的获得数量解锁；每生成一篇笔记还额外 +1 成就点，不设上限</span>
+        <span class="ach-head-sub">按笔记数量与青铜 / 白银 / 黄金 / 非凡段位解锁；每篇笔记 +1 成就点，不设上限</span>
       </div>
       <button class="icon-close" type="button" data-close="achievements" aria-label="关闭成就"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </header>
@@ -912,9 +912,65 @@
       <div id="ach-list" class="ach-list" aria-label="成就列表"></div>
     </div>
     <footer class="sheet-foot">
-      <span class="ach-foot-note">每篇笔记 +1 成就点（不设上限）；打开笔记回看多次、听读音并循环洗脑可以提升段位</span>
+      <span class="ach-foot-note">回看与听读音可提升段位</span>
       <button class="btn btn-ghost sm" type="button" data-close="achievements">关闭</button>
     </footer>
+  </div>
+</div>
+
+<!-- ================= 学习日历 ================= -->
+<div id="modal-calendar" class="modal cal-modal hidden" role="dialog" aria-modal="true" aria-labelledby="cal-title">
+  <div class="sheet cal-sheet">
+    <header class="sheet-head">
+      <div>
+        <h2 id="cal-title">学习日历</h2>
+        <span class="cal-sub">每日学习记录与回顾</span>
+      </div>
+      <button class="icon-close" type="button" data-close="calendar" aria-label="关闭日历"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="sheet-body cal-body">
+      <div class="cal-layout">
+        <div class="cal-left">
+          <div class="cal-top">
+            <button id="cal-prev" class="cal-nav" type="button" aria-label="上个月"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
+            <b id="cal-month"></b>
+            <button id="cal-next" class="cal-nav" type="button" aria-label="下个月"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
+            <button id="cal-today" class="cal-today-btn" type="button">今天</button>
+          </div>
+          <div class="cal-weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+          <div id="cal-grid" class="cal-grid" role="grid" aria-label="月历"></div>
+          <div class="cal-legend" aria-hidden="true"><span>少</span><i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i><span>多</span></div>
+        </div>
+        <div class="cal-right">
+          <div class="cal-selected"><b id="cal-selected-label"></b><span id="cal-selected-sub"></span></div>
+          <div class="cal-evals">
+            <section id="cal-eval-day" class="cal-eval" data-level="0">
+              <header><span>当日</span><b id="cal-day-grade">未开始</b></header>
+              <p id="cal-day-text"></p>
+              <div id="cal-day-metrics" class="cal-metrics"></div>
+            </section>
+            <section id="cal-eval-week" class="cal-eval" data-level="0">
+              <header><span>本周</span><em id="cal-week-range"></em><b id="cal-week-grade">未开始</b></header>
+              <p id="cal-week-text"></p>
+              <div id="cal-week-metrics" class="cal-metrics"></div>
+            </section>
+            <section id="cal-eval-month" class="cal-eval" data-level="0">
+              <header><span>本月</span><em id="cal-month-range"></em><b id="cal-month-grade">未开始</b></header>
+              <p id="cal-month-text"></p>
+              <div id="cal-month-metrics" class="cal-metrics"></div>
+            </section>
+          </div>
+          <section class="cal-notes-sec" aria-label="当天笔记">
+            <header class="cal-notes-head"><b id="cal-notes-title">当天记录</b><span id="cal-notes-count"></span></header>
+            <div id="cal-notes-list" class="cal-notes-list"></div>
+            <div id="cal-reviewed-wrap" class="cal-reviewed-wrap" hidden>
+              <header class="cal-notes-head"><b>当天回看</b><span id="cal-reviewed-count"></span></header>
+              <div id="cal-reviewed-list" class="cal-notes-list is-reviewed"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -950,7 +1006,7 @@
         </label>
         <div class="audio-range-actions">
           <button id="audio-reset-range" class="link-btn" type="button">恢复默认选区</button>
-          <span class="audio-hint" id="audio-hint">以打开面板时的播放位置为中心，前后各 30 秒内可调；单条最长 30 秒</span>
+          <span class="audio-hint" id="audio-hint">前后各 30 秒内可调；单条最长 30 秒</span>
         </div>
       </div>
       <div class="audio-capture-row">
@@ -961,7 +1017,7 @@
       <div id="audio-result" class="audio-result hidden"></div>
     </div>
     <footer class="sheet-foot">
-      <span class="audio-foot-note">试听只播放视频原声，不会保存；截取后随笔记保存</span>
+      <span class="audio-foot-note">试听不保存；截取后随笔记保存</span>
       <div class="sheet-foot-right">
         <button id="audio-done" class="btn btn-ghost sm" type="button" data-close="audio">完成</button>
       </div>

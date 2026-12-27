@@ -42,8 +42,10 @@
 | `public/js/notes-view.js` | 笔记模式视图：1–6 列密度网格、段位范围与归类筛选、五档「熔金余烬」段位方框卡片（装饰层 `.nv-frame` 的 `.g1` 熔光条 / `.g2` 火焰徽记、归类胶囊、徽章 / 统计 / 摘要）、成就入口、空状态、偏好读写 |
 | `public/js/episode-match.js` | 剧集编码识别（S01E03 / s1e3 / 1x03 / 第X季第Y集 / EP03 / E03）与外部字幕匹配（不符合剔除；内封不参与） |
 | `public/js/note-category.js` | 自动归类纯数据：归类标签规整、`<归类>影视` 子文件夹名、`fl.classifyPrefs.v1`、归类列表与筛选 |
+| `public/js/study-log.js` | 学习日志纯数据：`fl.studyLog.v1` 规整、旧笔记按 `createdAt` 补登、新建 / 回看 / 读音事件、周一起始 42 格月历、周 / 月范围、日 / 周 / 月五档评价、当天记录 / 回看笔记查询 |
+| `public/js/study-calendar.js` | 学习日历弹窗控制器：月历切换与方向键选日、当日 / 本周 / 本月评价卡、当天记录与回看列表、点击笔记打开编辑器、关闭与聚焦管理 |
 | `public/js/audio-clip.js` | 角色原声：偏好、选区规整、25ms RMS 能量包络、有声段检测、自动纠错、混单声道、重采样、8ms 淡入淡出、16-bit PCM WAV 编码 / 读取、波形条、`sanitizeAudioClip(s)`；浏览器端 `captureVideoAudio`（Web Audio + MediaRecorder 实时截取） |
-| `public/js/notes.js` | 笔记列表 / 编辑器、Canvas 画面批注、文字批注、Markdown 预览与导出、JSON 备份导出 / 导入、原声片段播放 / 循环洗脑 / 卡片快捷播放、Android 笔记文件夹同步（含原声旁路 WAV） |
+| `public/js/notes.js` | 笔记列表 / 编辑器、Canvas 画面批注、文字批注、Markdown 预览与导出、JSON 备份导出 / 导入、原声片段播放 / 循环洗脑 / 卡片快捷播放、Android 笔记文件夹同步（含原声旁路 WAV）、浏览 / 读音计数与学习事件上报（`created` / `reviewed` / `listens`） |
 | `public/js/player.js` | 自定义控制条、逐帧、截图（可叠加 PGS）、字幕叠加、全屏 / 原生沉浸、进度拖动、倍速、音量记忆 |
 | `public/js/embedded-subs.js` | 内封字幕解封器：MKV / WebM（EBML）与 MP4 / MOV（ISO BMFF）字幕轨探测与抽取，支持文本轨（SRT / ASS / WebVTT / mov_text）与 PGS 图形轨、zlib / header-stripping 解压、一次扫描多轨缓存 |
 | `public/js/pgs.js`、`pgs-overlay.js` | PGS 图形字幕解码器（段解析、RLE、YCrCb 调色板、状态机、RGBA 合成）与画布叠加层（对齐视频显示区域、按需解码、`drawInto` 供 AI 截帧合成） |
@@ -66,6 +68,7 @@
 | `fl.audioPrefs.v1` | `{ autoSaveToNotes, autoTrim }`（原声自动保存 / 自动纠错） |
 | `fl.notesView.v1` | `{ cols, tierMin, tierMax, category }`（笔记模式每行 1–6 篇、段位范围 0–4、归类筛选：空串 / 归类名 / `__none__` 未归类） |
 | `fl.classifyPrefs.v1` | `{ autoFolder }`（自归类：开启后 Android 笔记文件夹同步按 `<视频文件夹名>影视` 建子文件夹；默认关闭） |
+| `fl.studyLog.v1` | `{ version: 1, days: { 'YYYY-MM-DD': { created, reviewed, listens, createdIds, reviewedIds } } }`（学习日志：按本地日期记录新建 / 回看 / 读音；旧笔记加载时按 `createdAt` 补登） |
 | `fl.go.session.v1` | OpenCode Go `ses_` + 32 位十六进制会话 ID |
 | `fl.recent.v1` / `fl.progress.v1` | 最近观看与续播进度 |
 | `fl.volume.v1` / `fl.rate.v1` | 音量与倍速偏好 |
@@ -99,7 +102,7 @@
 4. **传输**：
    - 浏览器：`POST /api/analyze`（本机 `server.mjs`）→ 转发到当前档案配置的模型 Base URL。
    - Android：`window.FrameLingoNative.httpRequest(id, url, method, headersJson, body, timeoutMs)` → 原生 `HttpURLConnection` 直接请求，回调 `__frameLingoNativeResolve / Reject`。
-   - 厂商协议：OpenAI 兼容 / DeepSeek / OpenCode Go 走 Chat Completions；Anthropic 走 Messages；Gemini 走 `generateContent`。DeepSeek 附带 `thinking: { type: "disabled" }`；OpenCode Go 附带 `x-opencode-session`、`user-agent: framelingo/1.6`（浏览器代理）或 `framelingo-android/1.6`（原生桥），Hy4 / Hy4-flash 附带 `reasoning_effort: "none"` 与 `max_tokens`（测试 32 / 通用 2600 / 考级 3600）。
+   - 厂商协议：OpenAI 兼容 / DeepSeek / OpenCode Go 走 Chat Completions；Anthropic 走 Messages；Gemini 走 `generateContent`。DeepSeek 附带 `thinking: { type: "disabled" }`；OpenCode Go 附带 `x-opencode-session`、`user-agent: framelingo/2.3`（浏览器代理）或 `framelingo-android/2.3`（原生桥），Hy4 / Hy4-flash 附带 `reasoning_effort: "none"` 与 `max_tokens`（测试 32 / 通用 2600 / 考级 3600）。
 5. **结果规整**：`normalizeAnalysis` 宽松解析 JSON / 代码块 / 原文回退，输出场景、台词逐句（原文、读音、译文、语感）、生词、语法、文化、记忆句、`language` / `languageCode` / `vocabulary` 等。
 6. **缓存**：同帧同模式同模型档案 / 偏好（含词库签名 `lexSig`、内置开关、模型档案签名）时，竖屏 Dock 解析球不会重复请求。切换模型档案不会打断进行中的请求。
 
@@ -163,6 +166,14 @@ video (HTMLVideoElement)
 - **归类来源**：桌面 `folderNameFromRelativePath(file.webkitRelativePath)` 取直接父目录；Android `LibraryStore.collect` 记录每个文件的直接父目录名 → `VideoItem.folderName` → 视频 JSON `folderName`，`openLibraryVideo` 传入 `startVideo({folderName})`；`state.video.folderName`、`recordRecentOpen.folderName` 与 `resumeRecentEntry` 贯通；单文件 / 拖入无目录信息时为空（未归类）。
 - **笔记归类**：`createFromAnalysis({category})` 写入 `note.category`（`sanitizeCategory`），`saveEditor` 保留、`importFile` 规整、`notes.init` 给旧笔记补空串；`buildNoteMarkdown` 元信息带 `归类：`；编辑器显示只读归类胶囊，笔记列表卡片 `.note-tag.is-cat` + 归类筛选栏 `#notes-category-bar`（`NotesController.categoryFilter`），搜索 haystack 含 `category`。
 - **自归类同步**：`noteClassifyFolder(note)` 在 `fl.classifyPrefs.v1.autoFolder` 为真时返回 `categoryFolderName(note.category)`（`<归类>影视`，已带「影视」不叠加），否则空串；`NotesController.syncNoteToFolder` 将子文件夹名传给 `syncNoteFile / syncNoteAudio` → `NativeBridge` → `LibraryStore`；`LibraryStore` 用 `note_folders` 映射记录每个 key 所在子文件夹，`ensureChildFolder` 查找 / 创建目录，旧文件归类变化时 `DocumentsContract.moveDocument` 移动（失败回退新建 + 删除旧文件），删除笔记时清理 folder 映射；切换开关调用 `notes.syncAllToFolder()` 立即重排。
+
+## 8.6 学习日志与学习日历（v2.3）
+
+- **存储与事件**：`study-log.js` 维护 `fl.studyLog.v1`。`recordStudyEvent(log, dateKey, type, detail)` 支持 `created`（新建 +1，记录 `createdIds`）、`reviewed`（回看 +1，记录 `reviewedIds`）、`listens`（读音 +amount）；单日列表去重并限制长度，计数规整为非负整数。`seedStudyLogFromNotes(log, notes)` 在加载笔记 / 刷新 / 打开日历时按 `createdAt` 把旧笔记补入当天 `createdIds` 并保持 `created = max(created, createdIds.length)`，不修改已有 `reviewed` / `listens`。
+- **日期与范围**：日期键按本地时区生成（`YYYY-MM-DD`）；`parseDateKey` 拒绝非法日期；`buildMonthGrid(year, month)` 以周一为第一列输出固定 42 格（含前后月补齐与 `inMonth` 标记）；`weekRangeOf` 返回周一 → 周日，`monthRangeOf` 返回 1 号 → 月末。
+- **评价**：`dayScore = created × 10 + reviewed × 3 + listens × 1`；`evaluateDay / Week / Month` 分别按当天、所在周、所在月累计，输出 `{ kind, level, grade, label, text, score, metrics, range }`。等级五档：`0 未开始 / 1 轻量 / 2 稳定 / 3 高效 / 4 沉浸`；阈值日 `[10,30,60]`、周 `[30,100,240]`、月 `[120,400,1000]`。`metrics` 含 `created / reviewed / listens / activeDays / days`（日指标 `days=1`）。
+- **界面**：`#modal-calendar` 由 `StudyCalendar` 控制。左侧 `#cal-grid` 渲染 42 格，格子带 `data-date / data-level / data-created / data-reviewed / data-listens`，内部显示新建数徽标与等级圆点；右侧三张评价卡 `#cal-eval-day / #cal-eval-week / #cal-eval-month` 与 `#cal-notes-list / #cal-reviewed-list`。点击日期调用 `selectDate`；点击工具有 `data-note-id` 的笔记会先 `close()` 再 `onOpenNote(id)` → `notes.openEditor(id)`。
+- **接线**：`NotesController` 的 `ctx.onStudyEvent(type, detail)` → `app.js logStudyEvent`：`createFromAnalysis` 上报 `created`；`openEditor` 在 `count=true` 时上报 `reviewed`；`countListen` 在非 fresh 会话上报 `listens`（`fresh` 早期返回）。`app.js` 在 `notes.init()` 及笔记变动时补登并刷新日历；`handleNativeBack`、`isAnyModalOpen`、全局 Esc 分支优先处理日历；`window.__frameLingo` 暴露 `studyLog`、`calendar`、`openCalendar`、`closeCalendar`。
 
 ## 9. 隐私与安全
 

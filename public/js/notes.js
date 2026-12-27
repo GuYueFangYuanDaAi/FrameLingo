@@ -160,13 +160,15 @@ export class NotesController {
     if (this.ed.open && this.ed.fresh && this.ed.noteId === noteId) return;
     const note = this.getById(noteId);
     if (!note) return;
-    const updated = { ...note, listenCount: sanitizeNoteCount(note.listenCount) + Math.max(1, Math.floor(Number(amount) || 1)) };
+    const add = Math.max(1, Math.floor(Number(amount) || 1));
+    const updated = { ...note, listenCount: sanitizeNoteCount(note.listenCount) + add };
     this.notes = this.notes.map((n) => (n.id === noteId ? updated : n));
     dbPutNote(updated).catch(() => {});
     if (this.ed.open && this.ed.noteId === noteId) {
       if (this.ed.draft) this.ed.draft.listenCount = updated.listenCount;
       if (this.ed.baseNote) this.ed.baseNote.listenCount = updated.listenCount;
     }
+    this.ctx.onStudyEvent?.('listens', { noteId, amount: add });
     this.notify();
   }
 
@@ -558,6 +560,7 @@ export class NotesController {
     this.notes = [note, ...this.notes.filter((n) => n.id !== note.id)];
     this.renderList();
     this.syncNoteToFolder(note);
+    this.ctx.onStudyEvent?.('created', { noteId: note.id });
     this.notify();
     this.openEditor(note.id, { count: false }); // 生成后自动打开的首次编辑不计入浏览次数
     return note;
@@ -585,6 +588,7 @@ export class NotesController {
       note = updated;
       this.notes = this.notes.map((n) => (n.id === id ? updated : n));
       try { await dbPutNote(updated); } catch (err) { toast(`保存浏览次数失败：${err.message}`, { type: 'warn' }); }
+      this.ctx.onStudyEvent?.('reviewed', { noteId: id });
       this.notify();
       const nextTier = noteTier(nextCount);
       if (tierRank(nextTier) > tierRank(prevTier) && nextTier !== 'none') {

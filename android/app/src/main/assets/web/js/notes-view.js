@@ -253,7 +253,7 @@ export class NotesView {
       if (none) {
         if (!this.notes.length) {
           if (e.emptyTitle) e.emptyTitle.textContent = '还没有笔记';
-          if (e.emptyText) e.emptyText.textContent = '在视频模式解析画面并点「生成笔记」后，笔记会出现在这里，方便快速浏览与复习。';
+          if (e.emptyText) e.emptyText.textContent = '在视频模式解析后生成笔记，即可在这里浏览。';
           if (e.emptyBtn) e.emptyBtn.textContent = '去视频模式';
         } else if (this.prefs.category) {
           const catLabel = this.prefs.category === CATEGORY_UNCATEGORIZED ? '未归类' : this.prefs.category;

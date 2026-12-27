@@ -1,6 +1,15 @@
 # 更新日志
 
-本项目遵循按版本号递增的迭代记录。当前版本 **v2.2.1**。
+本项目遵循按版本号递增的迭代记录。当前版本 **v2.3.0**。
+
+## v2.3.0（2026-12-27）— 学习日志 / 学习日历 + 文案精简
+
+- **学习日志（`public/js/study-log.js`）**：`localStorage['fl.studyLog.v1'] = { version: 1, days: { 'YYYY-MM-DD': { created, reviewed, listens, createdIds, reviewedIds } } }`；按本地日期记录新建笔记、回看笔记、读音次数（ID 去重）；旧笔记 / 导入备份按 `createdAt` 补登到当天新建，不覆盖既有回看 / 读音。每日得分 = 新建 ×10 + 回看 ×3 + 读音 ×1；日 / 周 / 月五档 **未开始 / 轻量 / 稳定 / 高效 / 沉浸**，阈值 `[10,30,60]` / `[30,100,240]` / `[120,400,1000]`；周一周起始、固定 42 格月历。
+- **学习日历（`public/js/study-calendar.js` + `#modal-calendar`）**：笔记栏右上角日历图标按钮 `#btn-notes-calendar` 打开；左侧月历支持上 / 下月、今天、方向键选日，格子显示新建数徽标与按等级着色的圆点；右侧为选中日的当日 / 本周 / 本月评价卡与当天记录 / 回看的笔记列表，点击笔记打开编辑器；关闭按钮 / Esc / 遮罩 / Android 返回键均可关闭且不离开当前页面；手机端改为底部弹层上下单列并适配安全区。
+- **行为接入**：`notes.js` 经 `ctx.onStudyEvent` 上报 `created`（`createFromAnalysis`）、`reviewed`（`openEditor` 且 `count=true`）、`listens`（非 fresh 会话的 `countListen`，与 `listenCount` 同规则）；`app.js` 管理日志加载 / 保存 / 补登 / 实时刷新并暴露 `window.__frameLingo.studyLog / calendar / openCalendar / closeCalendar`。
+- **文案精简**：设置弹窗的自归类 / 原声说明、指南三步说明、词库规则与模板提示、成就摘要、原声提示、笔记编辑器占位符与笔记模式空态收紧；测试断言的既有文案保持不变。
+- **测试**：新增 `tests/study-calendar.mjs`（5 步：K1 日志 / 网格 / 补登 / 评价纯模块；K2 桌面空日历与入口 / 关闭链路；K3 种子笔记 + 日周月评价 + 点日期与笔记 + 真实行为记录 + 刷新持久化；K4 手机 390×844 单列；K5 无脚本错误）；截图 `v23-calendar-empty.png`、`v23-calendar-activity.png`、`v23-calendar-mobile.png`。`npm test` 共 **12 套 127 步全部通过**。
+- **版本 / APK**：`2.3.0` / `versionCode 13`；UA `framelingo/2.3`、`framelingo-android/2.3`；APK 7,048,681 字节，构建时间 2026-12-27 09:21:43，SHA-256 `f44356851cb2c8b4baa1a71f2c4c2eb6d9f7880990777fda1162bd4107cfdf19`；`public/` 28 个文件经 `syncWebAssets` 同步并逐文件一致。
 
 ## v2.2.1（2026-12-26）— 外部字幕匹配修复：`S2 08` 季 + 集号写法
 

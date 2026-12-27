@@ -35,6 +35,10 @@ import { buildVocabEntries, buildNoteHitIndex, lexiconSignature } from './vocab-
 import { VocabView } from './vocab-view.js';
 import { achievementSummary } from './note-growth.js';
 import { NotesView } from './notes-view.js';
+import {
+  STUDY_LOG_KEY, normalizeStudyLog, seedStudyLogFromNotes, recordStudyEvent, todayKey,
+} from './study-log.js';
+import { StudyCalendar } from './study-calendar.js';
 import { matchEpisodeSubtitles } from './episode-match.js';
 import { CLASSIFY_PREFS_KEY, normalizeClassifyPrefs, folderNameFromRelativePath, categoryFolderName, sanitizeCategory } from './note-category.js';
 import {
@@ -42,7 +46,7 @@ import {
   clampAudioRange, captureVideoAudio, isAudioCaptureSupported, sanitizeAudioClips,
 } from './audio-clip.js';
 
-const APP_VERSION = '2.2.1';
+const APP_VERSION = '2.3.0';
 const LS_RECENT = 'fl.recent.v1';
 const LS_LEXICON_PREFS = 'fl.lexiconPrefs.v1';
 const LS_AUDIO_PREFS = 'fl.audioPrefs.v1';
@@ -114,6 +118,8 @@ let notes;
 let bitmapOverlay = null;
 let vocabView = null;
 let notesView = null;
+let studyCalendar = null;
+let studyLog = normalizeStudyLog(null);
 let achievementSeen = new Set();
 let achievementsReady = false;
 let notesLoaded = false;
@@ -407,6 +413,7 @@ function handleNativeBack() {
   if (!$('#modal-confirm')?.classList.contains('hidden')) { $('#confirm-cancel')?.click(); return true; }
   if (notes?.isEditorOpen()) { notes.requestCloseEditor(); return true; }
   if (!$('#modal-audio')?.classList.contains('hidden')) { closeAudioPanel(); return true; }
+  if ($('#modal-calendar') && !$('#modal-calendar').classList.contains('hidden')) { closeStudyCalendar(); return true; }
   if (!$('#modal-achievements')?.classList.contains('hidden')) { closeAchievements(); return true; }
   if (!$('#modal-lexicon')?.classList.contains('hidden')) { closeLexiconModal(); return true; }
   if (!$('#profile-pop')?.classList.contains('hidden')) { closeProfilePop(); return true; }
@@ -2124,6 +2131,41 @@ function refreshNotesScreen() {
   if (!notesView) return;
   notesView.setNotes(notes?.notes || []);
   if (isAchievementsOpen()) renderAchievementsModal();
+}
+
+// ============================================================
+// 学习日志 / 日历（fl.studyLog.v1）：每天新建 / 回看 / 读音行为
+// ============================================================
+function loadStudyLog() {
+  try { studyLog = normalizeStudyLog(JSON.parse(localStorage.getItem(STUDY_LOG_KEY) || 'null')); }
+  catch { studyLog = normalizeStudyLog(null); }
+  return studyLog;
+}
+
+function saveStudyLog() {
+  try { localStorage.setItem(STUDY_LOG_KEY, JSON.stringify(studyLog)); } catch { /* 存储被禁用时仅本次会话生效 */ }
+}
+
+function ensureStudyLogSeeded() {
+  if (!notes) return;
+  studyLog = seedStudyLogFromNotes(studyLog, notes.notes || []);
+  saveStudyLog();
+}
+
+function logStudyEvent(type, detail = {}) {
+  studyLog = recordStudyEvent(studyLog, todayKey(), type, detail);
+  saveStudyLog();
+  studyCalendar?.setData(notes?.notes || [], studyLog);
+}
+
+function openStudyCalendar() {
+  ensureStudyLogSeeded();
+  studyCalendar?.setData(notes?.notes || [], studyLog);
+  studyCalendar?.open(todayKey());
+}
+
+function closeStudyCalendar() {
+  studyCalendar?.close();
 }
 
 function setAppMode(mode) {
@@ -3910,6 +3952,8 @@ function updateNoteCount() {
     });
   }
   if (notesLoaded) {
+    ensureStudyLogSeeded();
+    studyCalendar?.setData(notes?.notes || [], studyLog);
     if (state.appMode === 'notes' && notesView) refreshNotesScreen();
     syncAchievements({ toastNew: achievementsReady });
   }
@@ -3917,7 +3961,7 @@ function updateNoteCount() {
 
 function isAnyModalOpen() {
   if (state.appMode === 'lexicon' || state.appMode === 'notes') return true; // 词表 / 笔记模式下不接受拖拽上传视频 / 字幕
-  return ['#modal-confirm', '#modal-note', '#modal-settings', '#modal-help', '#modal-audio', '#modal-achievements', '#profile-pop', '#modal-lexicon'].some((sel) => {
+  return ['#modal-confirm', '#modal-note', '#modal-settings', '#modal-help', '#modal-audio', '#modal-calendar', '#modal-achievements', '#profile-pop', '#modal-lexicon'].some((sel) => {
     const el = $(sel);
     return el && !el.classList.contains('hidden');
   });
@@ -4292,6 +4336,8 @@ function bindEvents() {
   $$('[data-close="help"]').forEach((el) => el.addEventListener('click', closeHelp));
   $('#modal-help')?.addEventListener('mousedown', (ev) => { if (ev.target === ev.currentTarget) closeHelp(); });
   // ---- 成就面板 ----
+  $('#btn-notes-calendar')?.addEventListener('click', () => openStudyCalendar());
+
   $('#modal-achievements')?.addEventListener('click', (ev) => {
     if (ev.target.closest('[data-close="achievements"]')) closeAchievements();
   });
@@ -4324,6 +4370,11 @@ function onGlobalKeydown(ev) {
   const audioModalOpen = $('#modal-audio') && !$('#modal-audio').classList.contains('hidden');
   if (audioModalOpen) {
     if (ev.key === 'Escape') { ev.preventDefault(); closeAudioPanel(); }
+    return;
+  }
+  const calendarModalOpen = $('#modal-calendar') && !$('#modal-calendar').classList.contains('hidden');
+  if (calendarModalOpen) {
+    if (ev.key === 'Escape') { ev.preventDefault(); closeStudyCalendar(); }
     return;
   }
   const achModalOpen = $('#modal-achievements') && !$('#modal-achievements').classList.contains('hidden');
@@ -4420,6 +4471,7 @@ async function init() {
   renderAudioPrefsUI();
   loadClassifyPrefs();
   renderClassifyPrefsUI();
+  loadStudyLog();
   await loadLexiconItems();
   $('#set-provider').innerHTML = Object.entries(PROVIDERS)
     .map(([id, p]) => `<option value="${esc(id)}">${esc(p.label)}</option>`).join('');
@@ -4448,6 +4500,7 @@ async function init() {
     onSave: () => { if (state.view === 'workspace') switchTab('notes'); },
     goTab: switchTab,
     classifyFolder: (note) => noteClassifyFolder(note),
+    onStudyEvent: (type, detail) => logStudyEvent(type, detail),
   });
   vocabView = new VocabView({
     onOpenNote: (id) => { notes?.openEditor(id); },
@@ -4461,6 +4514,9 @@ async function init() {
     onOpenNote: (id) => { notes?.openEditor(id); },
     onGoVideo: () => setAppMode('video'),
     onShowAchievements: () => openAchievements(),
+  });
+  studyCalendar = new StudyCalendar({
+    onOpenNote: (id) => { notes?.openEditor(id); },
   });
 
   bindEvents();
@@ -4482,6 +4538,9 @@ async function init() {
     state, get player() { return player; }, get notes() { return notes; }, version: APP_VERSION,
     get bitmapOverlay() { return bitmapOverlay; }, get vocab() { return vocabView; }, get lexiconPrefs() { return lexiconPrefs; },
     get notesView() { return notesView; },
+    get studyLog() { return studyLog; },
+    get calendar() { return studyCalendar; },
+    openCalendar: openStudyCalendar, closeCalendar: closeStudyCalendar,
     get classifyPrefs() { return { ...classifyPrefs }; },
     toggleClassifyAutoFolder,
     get achievements() { return achievementSummary(notes?.notes || []); },
@@ -4508,6 +4567,8 @@ async function init() {
 
   await notes.init();
   notesLoaded = true;
+  ensureStudyLogSeeded();
+  studyCalendar?.setData(notes.notes, studyLog);
   achievementsReady = false;
   syncAchievements({ toastNew: false });
   refreshNotesScreen();

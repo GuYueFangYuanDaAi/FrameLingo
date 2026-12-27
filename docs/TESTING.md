@@ -4,7 +4,7 @@
 
 ```bash
 npm install       # 仅安装开发依赖 playwright-core（运行应用不需要）
-npm test          # 11 套离线端到端测试，共 122 步
+npm test          # 12 套离线端到端测试，共 127 步
 ```
 
 - 测试在随机空闲端口启动临时 `server.mjs`，并启动本机 Mock AI 上游（`tests/mock-ai.mjs`，OpenAI 兼容，不访问外网）。
@@ -21,13 +21,14 @@ npm test          # 11 套离线端到端测试，共 122 步
 | `npm run test:lexicons` | `tests/lexicons.mjs` | 7 |
 | `npm run test:vocab` | `tests/vocab.mjs` | 10 |
 | `npm run test:notes` | `tests/notes-mode.mjs` | 7 |
+| `npm run test:calendar` | `tests/study-calendar.mjs` | 5 |
 | `npm run test:classify` | `tests/auto-classify.mjs` | 5 |
 | `npm run test:audio` | `tests/audio.mjs` | 8 |
 | `npm run test:mobile` | `tests/native-sim.mjs` | 19 |
 | `npm run test:embedded` | `tests/embedded-subs.mjs` | 15 |
 | `npm run test:pgs` | `tests/pgs.mjs` | 12 |
 
-最近一次全量结果（v2.2.1）：**11 套 122 步全部通过**。
+最近一次全量结果（v2.3.0）：**12 套 127 步全部通过**。
 
 ## 各套覆盖范围
 
@@ -66,7 +67,15 @@ npm test          # 11 套离线端到端测试，共 122 步
 - N6 手机 390×844：4 张卡片（普通 / 青铜 / 白银 / 黄金）默认 2 列、第一行 2 篇、三按钮任务栏与标题控制栏在屏内、无横向溢出；密度 1 列与 3 列；返回键退出。
 - N7：所有上下文无脚本 / 控制台错误。截图 `v20-notes-01-single-card.png` … `v20-notes-06-mobile-dense.png`。
 
-### 7. `tests/auto-classify.mjs`（5 步）
+### 7. `tests/study-calendar.mjs`（5 步）
+
+- K1 纯模块：`dateKeyOf` / `addDays`（跨年）/ `parseDateKey` 非法日期；`weekRangeOf` 周一起始、`monthRangeOf` 月末与闰年、`buildMonthGrid` 42 格；`normalizeStudyLog` 规整与非法键丢弃；`recordStudyEvent` 新建 / 回看 / 读音计数与同日回看去重；`seedStudyLogFromNotes` 按 `createdAt` 补登且不覆盖既有计数；五档日 / 周 / 月评价与得分（新建 ×10 + 回看 ×3 + 读音 ×1）；`notesRecordedOnDay` / `notesReviewedOnDay`。
+- K2 桌面空日历：笔记栏 `#btn-notes-calendar` 打开 `#modal-calendar`；42 格、今天默认选中、三张「未开始」评价卡与空态文案、当天记录 0 篇且回看区隐藏；上 / 下月与今天切换；Esc、返回键、关闭按钮关闭且停留在工作区。
+- K3 学习记录与评价：4 篇种子笔记（今天 / 前两天 / 本周早先 / 八天前）+ 已有日志 → 补登后当天计数保留既有回看与读音；日历格子与三张评价卡和纯模块结果一致；点击日期切换当天详情，点击今天恢复回看列表；点击笔记打开编辑器并记回看 +1；`countListen`、新建笔记（fresh 会话不计读音）、再回看与读音后日志、评价等级实时更新并写入 `fl.studyLog.v1`；刷新后保留。
+- K4 手机 390×844：日历入口与弹层在屏内，月历在上、评价 / 笔记在下单列，42 格可点，无横向溢出；点日期后返回键关闭并停留工作区。截图 `v23-calendar-mobile.png`。
+- K5 运行期无脚本 / 控制台错误。截图 `v23-calendar-empty.png`、`v23-calendar-activity.png`、`v23-calendar-mobile.png`。
+
+### 8. `tests/auto-classify.mjs`（5 步）
 
 - C1 剧集编码模块：`extractEpisodeCode`（S01E03 / s1e3 / S01.E03 / Season 1 Episode 12 / 1x03 / 01X3 / `S2 08` / `S2 - 08` / `S02.08` / `Season 2 08` / `S1_3` / 第1季第3集 / 第3集 / EP03 / E3；无编码及 `S2 1080p` / `S2 2024` / 仅 `S2` 返回 null）；`episodeCodesMatch`（E03 可匹配同集 S??E03）；`matchEpisodeSubtitles`（S01E03 从 6 份字幕保留 4 剔除 2；`Sousou no Frieren S2 08.mkv` 从 `S02E01`–`S02E10` 只保留 `S02E08`；无编码视频全部保留；有编码全部不匹配时全部剔除）。
 - C2 归类模块：`normalizeClassifyPrefs`、`CLASSIFY_PREFS_KEY`、`sanitizeCategory`、`categoryLabel`、`categoryFolderName`（老友记 → 老友记影视；已带影视不叠加；空归类不建子文件夹）、`folderNameFromRelativePath`、`categoriesFromNotes`、`filterNotesByCategory`。
@@ -74,8 +83,7 @@ npm test          # 11 套离线端到端测试，共 122 步
 - C4 真实命名回归：临时文件夹「Sousou no Frieren S2 08」+ `Sousou no Frieren S2 08.webm` + `Sousou_no_Frieren_S02E01_JP.srt` … `S02E10_JP.srt`（10 份）→ `externalSubs` 仅 `S02E08`、`subName`/来源下拉仅 1 项外挂、cues 为「第 8 集 JP 字幕」、toast「已按 S02E08 匹配 1 份字幕，剔除 9 份不匹配字幕」；追加 `Sousou_no_Frieren_S02E05_JP.srt` 被拒（toast 含「均不匹配」，来源仍 1 项）；截图 `v221-frieren-s2-08-subtitle-match.png`。
 - C5：所有上下文运行期无脚本 / 控制台错误。
 
-### 8. `tests/audio.mjs`（8 步）
-### 7. `tests/audio.mjs`（8 步）
+### 9. `tests/audio.mjs`（8 步）
 
 - A1：原声模块纯函数（偏好、选区规整、能量包络、有声段检测、自动纠错、重采样、淡入淡出、WAV 编解码与 `readWavInfo`、`sanitizeAudioClip(s)`、波形条）。
 - A2：带音轨样本 `tests/fixtures/audio/voice-sample.webm` + 同名 SRT 加载；对 `speechSynthesis.speak` / `SpeechSynthesisUtterance` 打桩计数。
@@ -88,17 +96,17 @@ npm test          # 11 套离线端到端测试，共 122 步
 
 样本说明：`voice-sample.webm` 为 320×180、12.035 秒 VP8 + Opus，仅 1.0–2.5s（440Hz）、4.0–6.0s（660Hz）、8.0–9.5s（550Hz）三段有声；`voice-sample.srt` 第 2 句字幕 `4.0–5.0s` 故意早于真实发声结束 `6.0s`，用于验证自动纠错。样本由 `scripts/make-audio-fixture.mjs` 生成（Canvas + Oscillator + MediaRecorder，再用 ffmpeg `-c copy` 重封装为有限时长）。
 
-### 9. `tests/native-sim.mjs`（19 步）
+### 10. `tests/native-sim.mjs`（19 步）
 
 在 Chromium 中注入与 `NativeBridge.java` 契约一致的 `window.FrameLingoNative` 假实现，按真实回调顺序驱动移动端流程：首启视频库与安全区、选择文件夹与扫描、从 SAF 打开视频（**`getVideoSubtitles` 返回视频所在文件夹的 demo.srt / demo.en.srt / other.vtt，断言来源选项三项并切换英文字幕后切回默认**）、DeepSeek 协议、原生 HTTP 解析、笔记生成与文件夹同步（M1–M9）；非原生手机浏览器首页 / 横屏 / 320px 小屏 / Dock 抽屉 / 返回键链路（M10–M13）；学习模式、OpenCode Go、省 Token、原生桥自定义词库与屏蔽内置（M14–M17）；**M18 笔记文件夹原声旁路**（`syncNoteAudio` 写入 `.原声1.wav`、RIFF 头校验、Markdown `## 原声` 链接、改名同步重命名、删除清理）；**M19 自归类同步**（假原生视频 `folderName=测试剧集`；默认写入根目录；开启自归类后笔记与原声移动至「测试剧集影视」；刷新保留设置；新建同类笔记直接进入子文件夹；关闭后移回根目录）。
 
-### 10. `tests/embedded-subs.mjs`（15 步）
+### 11. `tests/embedded-subs.mjs`（15 步）
 
 内封字幕解封器纯 Node 单元（E1–E8）：MKV / MP4 多轨探测、ASS 清理、SRT / mov_text 抽取、自动选轨偏好、Range 流式源、合成 EBML 边界、Matroska zlib 压缩、PGS 样本抽取、文本工具；以及 Chromium 端到端（E9–E13）：自动载入内封轨、字幕来源切换与缓存、外挂字幕共存、AI 请求携带当前选中轨台词。
 
 样本：`tests/fixtures/embedded/sample-mkv.mkv`（ASS + SRT 多轨）、`sample-mp4.mp4`（mov_text 双轨）、`sample-pgs.mkv`（H.264/AAC + PGS 中文默认轨）。
 
-### 11. `tests/pgs.mjs`（12 步）
+### 12. `tests/pgs.mjs`（12 步）
 
 PGS 解码器纯 Node 单元（P1–P5）：RLE 各分支、调色板 / 透明度 / 合成、状态机、SUP 头与 Matroska 裸段、真实样本 `sample-pgs.mkv` 三个显示集合；Chromium 端到端（P6–P10）：叠加显示、时间轴同步、`T` 键与控制条字幕开关、AI 截帧合成 PGS、无脚本错误；大平板竖屏 / 横屏视口布局（P11–P12）。
 
