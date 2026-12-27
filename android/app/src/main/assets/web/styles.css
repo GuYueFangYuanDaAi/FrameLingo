@@ -1988,6 +1988,18 @@ body.in-lexicon .task-bar { background: #050506; border-top-color: rgba(255, 255
 .audio-pref-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .audio-pref-text b { font-size: 13px; font-weight: 600; color: var(--text); }
 .audio-pref-text span { font-size: 12px; line-height: 1.55; color: var(--dim); }
+.audio-quality-select {
+  -webkit-appearance: none; appearance: none; flex: none; height: 34px; min-width: 96px; padding: 0 26px 0 11px; border-radius: 12px;
+  border: 1px solid var(--line); background-color: var(--surface-3);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='%23a8a39a' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 8px center; background-size: 10px;
+  color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.audio-quality-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 480px) {
+  .audio-pref-quality { flex-wrap: wrap; }
+  .audio-pref-quality .audio-quality-select { margin-left: auto; }
+}
 
 /* ---- 解析结果：原声条 ---- */
 .frame-audio { display: flex; flex-direction: column; gap: 8px; margin: -4px 0 14px; padding: 10px 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface-2); }
@@ -2098,9 +2110,10 @@ body.in-notes .task-bar { background: #07090d; border-top-color: rgba(255, 255, 
 .nv-title-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .nv-title-text h2 { margin: 0; font-size: clamp(18px, 2vw, 23px); font-weight: 700; letter-spacing: 0.01em; line-height: 1.25; color: var(--text); }
 .nv-summary { font-size: 11.5px; line-height: 1.4; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62vw; }
+.nv-quick { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .nv-cal-btn {
   -webkit-appearance: none; appearance: none; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  height: 38px; margin-left: auto; padding: 0 14px; border-radius: 999px;
+  height: 38px; padding: 0 14px; border-radius: 999px;
   border: 1px solid var(--line); background: rgba(255, 255, 255, 0.045); color: var(--text2);
   font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
   transition: background 0.18s, border-color 0.18s, color 0.18s, transform 0.1s;
@@ -2497,6 +2510,8 @@ body.in-notes .task-bar { background: #07090d; border-top-color: rgba(255, 255, 
   .nv-grid[data-cols="3"] .nv-stat span { display: inline; }
 }
 @media (max-width: 480px) {
+  .nv-head { column-gap: 10px; }
+  .nv-quick { gap: 4px; }
   .nv-cal-btn { width: 36px; padding: 0; }
   .nv-cal-label { display: none; }
 }
@@ -2621,4 +2636,42 @@ body.in-notes .task-bar { background: #07090d; border-top-color: rgba(255, 255, 
 @media (prefers-reduced-motion: reduce) {
   .cal-nav, .cal-today-btn, .cal-cell, .cal-note { transition: none; }
   .ctrl-center .vol-pop { animation: none !important; }
+}
+
+/* ============================================================
+   v2.4：导入 Obsidian
+   ============================================================ */
+.obsidian-modal { z-index: 126; }
+.obsidian-sheet { width: min(640px, 100%); }
+.obsidian-sheet .sheet-head p { margin-top: 4px; }
+.obsidian-body { gap: 12px; padding-bottom: 22px; }
+.obs-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 15px; border-radius: 16px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.025); }
+.obs-target { display: flex; align-items: center; gap: 11px; }
+.obs-target-ic { flex: none; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 13px; border: 1px solid var(--line); background: var(--surface-2); color: var(--accent-2); }
+.obs-target-ic .ic { width: 19px; height: 19px; }
+.obs-target-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.obs-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--dim); }
+.obs-target-text b { font-size: 14px; font-weight: 650; color: var(--text); overflow-wrap: anywhere; }
+.obs-target-text small { font-size: 11.5px; line-height: 1.5; color: var(--dim); overflow-wrap: anywhere; }
+.obs-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.obs-actions .btn { flex: 1 1 190px; justify-content: center; height: 42px; }
+.obs-actions .btn .ic { width: 16px; height: 16px; }
+.obs-hint { margin: 0; font-size: 11.5px; line-height: 1.65; color: var(--dim); overflow-wrap: anywhere; }
+.obs-hint code { padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.06); color: var(--text2); font-size: 11px; }
+.obs-progress, .obs-result { padding: 11px 13px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); font-size: 12.5px; line-height: 1.6; color: var(--text2); overflow-wrap: anywhere; }
+.obs-progress.is-busy { border-color: var(--accent-line); color: var(--accent-2); }
+.obs-progress.is-error, .obs-result.is-error { border-color: rgba(229, 118, 106, 0.3); background: var(--danger-soft); color: #ffd8d3; }
+.obs-result.is-success { border-color: rgba(124, 201, 184, 0.3); background: var(--teal-soft); color: #d7f3ec; }
+.obs-result b { color: #fff; font-weight: 650; }
+.obs-result small { display: block; margin-top: 4px; color: var(--dim); font-size: 11.5px; }
+.obs-result code { padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.07); color: var(--text); font-size: 11.5px; }
+@media (max-width: 560px) {
+  .obsidian-modal { padding: 10px; align-items: flex-end; }
+  .obsidian-sheet { max-height: 90dvh; border-radius: 22px; }
+  .obs-target { flex-wrap: wrap; }
+  .obs-target-text { flex-basis: calc(100% - 52px); }
+  .obs-target .btn { margin-left: 51px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .obs-actions .btn { transition: none; }
 }

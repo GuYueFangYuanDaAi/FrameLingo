@@ -39,6 +39,8 @@ public class LibraryStore {
     private static final String K_VIDEO_NAME = "video_name";
     private static final String K_NOTES_TREE = "notes_tree";
     private static final String K_NOTES_NAME = "notes_name";
+    private static final String K_OBSIDIAN_TREE = "obsidian_tree";
+    private static final String K_OBSIDIAN_NAME = "obsidian_name";
     private static final String K_NOTE_FILES = "note_files";
     private static final String K_NOTE_FOLDERS = "note_folders";
     private static final String K_SCAN_VIDEOS = "scan_videos";
@@ -111,6 +113,7 @@ public class LibraryStore {
 
     public Uri getVideoTree() { return parseUri(prefs.getString(K_VIDEO_TREE, "")); }
     public Uri getNotesTree() { return parseUri(prefs.getString(K_NOTES_TREE, "")); }
+    public Uri getObsidianTree() { return parseUri(prefs.getString(K_OBSIDIAN_TREE, "")); }
 
     /** 本机回环服务的固定端口：端口稳定才能让 WebView 的 localStorage / IndexedDB 保持同一来源。 */
     public int getServerPort() {
@@ -160,13 +163,23 @@ public class LibraryStore {
                 .apply();
     }
 
+    public void setObsidianTree(Uri uri) {
+        String name = queryDisplayName(uri, DocumentsContract.getTreeDocumentId(uri));
+        prefs.edit()
+                .putString(K_OBSIDIAN_TREE, uri.toString())
+                .putString(K_OBSIDIAN_NAME, name == null || name.isEmpty() ? "Obsidian 文件夹" : name)
+                .apply();
+    }
+
     public JSONObject currentLibrary() {
         JSONObject o = new JSONObject();
         try {
             Uri vTree = getVideoTree();
             Uri nTree = getNotesTree();
+            Uri oTree = getObsidianTree();
             boolean vOk = vTree != null && hasPermission(vTree, false);
             boolean nOk = nTree != null && hasPermission(nTree, true);
+            boolean oOk = oTree != null && hasPermission(oTree, true);
             o.put("native", true);
             o.put("hasVideoFolder", vOk);
             o.put("videoFolderName", prefs.getString(K_VIDEO_NAME, ""));
@@ -174,6 +187,9 @@ public class LibraryStore {
             o.put("hasNotesFolder", nOk);
             o.put("notesFolderName", prefs.getString(K_NOTES_NAME, ""));
             o.put("notesPermissionLost", nTree != null && !nOk);
+            o.put("hasObsidianFolder", oOk);
+            o.put("obsidianFolderName", prefs.getString(K_OBSIDIAN_NAME, ""));
+            o.put("obsidianPermissionLost", oTree != null && !oOk);
             o.put("scanning", scanning.get());
             o.put("scannedAt", lastScanAt);
             o.put("error", lastScanError == null ? "" : lastScanError);
@@ -585,11 +601,12 @@ public class LibraryStore {
         prefs.edit().putString(K_NOTE_FOLDERS, o.toString()).apply();
     }
 
-    /** 在笔记文件夹根目录下查找名为 name 的子文件夹；找不到返回 null。 */
-    private Uri findChildFolder(Uri tree, String name) {
+    /** 在指定父目录下查找名为 name 的子项；wantDir=true 只匹配目录，否则只匹配文件或任意。 */
+    private Uri findChild(Uri tree, Uri parent, String name, boolean wantDir) {
         Cursor c = null;
         try {
-            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+            String parentId = DocumentsContract.getDocumentId(parent);
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
             String[] projection = new String[]{
                     DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                     DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -601,7 +618,8 @@ public class LibraryStore {
                     String id = c.getString(0);
                     String dn = c.getString(1);
                     String mime = c.getString(2);
-                    if (dn != null && dn.equals(name) && DocumentsContract.Document.MIME_TYPE_DIR.equals(mime) && id != null) {
+                    boolean isDir = DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
+                    if (dn != null && dn.equals(name) && id != null && (!wantDir || isDir)) {
                         return DocumentsContract.buildDocumentUriUsingTree(tree, id);
                     }
                 }
@@ -612,15 +630,97 @@ public class LibraryStore {
         return null;
     }
 
-    /** 取得（必要时创建）笔记文件夹根目录下的子文件夹；创建失败返回 null。 */
-    private Uri ensureChildFolder(Uri tree, String name) {
-        Uri existing = findChildFolder(tree, name);
+    /** 在笔记文件夹根目录下查找名为 name 的子文件夹；找不到返回 null。 */
+    private Uri findChildFolder(Uri tree, String name) {
+        return findChild(tree, rootDocUri(tree), name, true);
+    }
+
+    /** 取得（必要时创建）指定父目录下的子文件夹；创建失败返回 null。 */
+    private Uri ensureChildFolder(Uri tree, Uri parent, String name) {
+        Uri existing = findChild(tree, parent, name, true);
         if (existing != null) return existing;
         try {
-            return DocumentsContract.createDocument(resolver, rootDocUri(tree), DocumentsContract.Document.MIME_TYPE_DIR, name);
+            return DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name);
         } catch (Exception ignored) {
             return null;
         }
+    }
+
+    /** 取得（必要时创建）笔记文件夹根目录下的子文件夹；创建失败返回 null。 */
+    private Uri ensureChildFolder(Uri tree, String name) {
+        return ensureChildFolder(tree, rootDocUri(tree), name);
+    }
+
+    /** Obsidian 导入：按相对路径写入（自动创建多级目录，已存在文件覆盖写入）。 */
+    public JSONObject writeObsidianFile(String relativePath, String mime, String base64) {
+        synchronized (lock) {
+            Uri tree = getObsidianTree();
+            if (tree == null) return fail("no-folder", "还没有指定 Obsidian 文件夹");
+            if (!hasPermission(tree, true)) return fail("permission", "Obsidian 文件夹的写入权限已失效，请重新选择文件夹");
+            String rel = relativePath == null ? "" : relativePath.replace('\\', '/').replaceAll("^/+|/+$", "");
+            String[] parts = rel.split("/");
+            if (parts.length == 0) return fail("bad-path", "文件路径为空");
+            for (String p : parts) {
+                if (p == null || p.isEmpty() || p.equals(".") || p.equals("..")) return fail("bad-path", "文件路径不合法");
+            }
+            byte[] bytes;
+            try {
+                bytes = Base64.decode(base64 == null ? "" : base64, Base64.DEFAULT);
+            } catch (Exception e) {
+                return fail("bad-data", "文件内容无法解码");
+            }
+            if (bytes == null) bytes = new byte[0];
+            try {
+                Uri parent = rootDocUri(tree);
+                for (int i = 0; i < parts.length - 1; i += 1) {
+                    String seg = cleanObsidianSegment(parts[i], true);
+                    if (seg.isEmpty()) return fail("bad-path", "文件夹名不合法");
+                    Uri next = ensureChildFolder(tree, parent, seg);
+                    if (next == null) return fail("create-failed", "无法创建子文件夹：" + seg);
+                    parent = next;
+                }
+                String fileName = cleanObsidianSegment(parts[parts.length - 1], false);
+                if (fileName.isEmpty()) return fail("bad-path", "文件名不合法");
+                Uri docUri = findChild(tree, parent, fileName, false);
+                if (docUri == null) {
+                    String m = (mime == null || mime.isEmpty()) ? "application/octet-stream" : mime.split(";")[0].trim();
+                    docUri = createFileDoc(parent, m, "application/octet-stream", fileName);
+                    if (docUri == null) return fail("create-failed", "无法在 Obsidian 文件夹里创建文件：" + fileName);
+                }
+                writeBytes(docUri, bytes);
+                JSONObject ok = new JSONObject();
+                ok.put("ok", true);
+                ok.put("path", rel);
+                ok.put("bytes", bytes.length);
+                String actual = docName(docUri);
+                ok.put("name", actual == null ? fileName : actual);
+                return ok;
+            } catch (SecurityException se) {
+                return fail("permission", "没有写入 Obsidian 文件夹的权限，请重新选择文件夹");
+            } catch (Exception e) {
+                return fail("write-failed", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            }
+        }
+    }
+
+    /** Obsidian 相对路径每一段的安全清理（保留中文 / 空格 / 扩展名）。 */
+    private static String cleanObsidianSegment(String raw, boolean dir) {
+        String s = raw == null ? "" : raw;
+        s = s.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", " ").replaceAll("\\s+", " ").trim();
+        while (s.startsWith(".")) s = s.substring(1).trim();
+        if (s.endsWith(".")) s = s.replaceAll("[. ]+$", "").trim();
+        if (s.isEmpty()) return "";
+        if (s.length() > 120) {
+            if (!dir) {
+                int dot = s.lastIndexOf('.');
+                String ext = dot > 0 ? s.substring(dot) : "";
+                int keep = Math.max(8, 120 - ext.length());
+                s = s.substring(0, Math.min(s.length(), keep)).trim() + ext;
+            } else {
+                s = s.substring(0, 120).trim();
+            }
+        }
+        return s;
     }
 
     private Uri createFileDoc(Uri parent, String mime, String fallbackMime, String desired) {

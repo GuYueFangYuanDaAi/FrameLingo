@@ -47,6 +47,22 @@ export function chooseNotesFolder() {
   try { native().chooseNotesFolder(); return true; } catch { return false; }
 }
 
+export function chooseObsidianFolder() {
+  if (!isNative() || typeof native().chooseObsidianFolder !== 'function') return false;
+  try { native().chooseObsidianFolder(); return true; } catch { return false; }
+}
+
+export function writeObsidianFile(relativePath, mime, base64) {
+  if (!isNative() || typeof native().writeObsidianFile !== 'function') {
+    return { ok: false, code: 'unsupported', error: '当前环境不支持写入 Obsidian 文件夹' };
+  }
+  try {
+    return parseJsonSafe(native().writeObsidianFile(String(relativePath || ''), String(mime || ''), String(base64 || '')), { ok: false, error: '写入失败' });
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err) };
+  }
+}
+
 export function finishApp() {
   if (!isNative()) return;
   try { native().finishApp(); } catch { /* noop */ }
@@ -155,6 +171,7 @@ export function installNativeCallbacks(handlers = {}) {
   window.__frameLingoOnLibraryScanning = safe(() => nativeHandlers.scanning?.());
   window.__frameLingoOnVideoFolderPicked = safe((json) => nativeHandlers.videoPicked?.(parseJsonSafe(json, {}) || {}));
   window.__frameLingoOnNotesFolderPicked = safe((json) => nativeHandlers.notesPicked?.(parseJsonSafe(json, {}) || {}));
+  window.__frameLingoOnObsidianFolderPicked = safe((json) => nativeHandlers.obsidianPicked?.(parseJsonSafe(json, {}) || {}));
   window.__frameLingoOnPause = safe(() => nativeHandlers.pause?.());
   window.__frameLingoOnResume = safe(() => nativeHandlers.resume?.());
   window.__frameLingoNativeToast = safe((msg) => nativeHandlers.toast?.(String(msg || '')));

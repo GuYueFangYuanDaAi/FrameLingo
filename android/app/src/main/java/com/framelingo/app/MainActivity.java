@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     public static final int REQ_VIDEO = 1001;
     public static final int REQ_NOTES = 1002;
     public static final int REQ_FILE = 1003;
+    public static final int REQ_OBSIDIAN = 1004;
 
     private WebView webView;
     private LocalServer server;
@@ -322,6 +323,11 @@ public class MainActivity extends Activity {
                     if (initial == null) {
                         try { initial = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"); } catch (Exception ignored) { /* ignore */ }
                     }
+                } else if (req == REQ_OBSIDIAN) {
+                    initial = library.getObsidianTree();
+                    if (initial == null) {
+                        try { initial = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"); } catch (Exception ignored) { /* ignore */ }
+                    }
                 }
                 if (initial != null) {
                     try { i.putExtra("android.provider.extra.INITIAL_URI", initial); } catch (Exception ignored) { /* ignore */ }
@@ -390,6 +396,18 @@ public class MainActivity extends Activity {
             String json = JSONObject.quote(library.currentLibrary().toString());
             evalJs("window.__frameLingoNativeLibrary && window.__frameLingoNativeLibrary(" + json + ")");
             evalJs("window.__frameLingoOnNotesFolderPicked && window.__frameLingoOnNotesFolderPicked(" + json + ")");
+        } else if (requestCode == REQ_OBSIDIAN) {
+            try {
+                int take = (data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+                        | Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+                getContentResolver().takePersistableUriPermission(uri, take);
+            } catch (Exception e) {
+                try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (Exception ignored) { /* ignore */ }
+            }
+            library.setObsidianTree(uri);
+            String json = JSONObject.quote(library.currentLibrary().toString());
+            evalJs("window.__frameLingoNativeLibrary && window.__frameLingoNativeLibrary(" + json + ")");
+            evalJs("window.__frameLingoOnObsidianFolderPicked && window.__frameLingoOnObsidianFolderPicked(" + json + ")");
         }
     }
 

@@ -1,7 +1,7 @@
 // 帧语 FrameLingo · 应用主控
 import {
   $, $$, esc, clamp, formatTime, relativeTime, truncate, getExt, isVideoFile, isSubtitleFile, baseName,
-  icon, toast, confirmDialog, highlightText, downloadText,
+  icon, toast, confirmDialog, highlightText, downloadText, downloadBlob,
 } from './util.js';
 import { parseSubtitles, findActiveCueIndex, cueTimeLabel } from './subtitles.js';
 import {
@@ -16,7 +16,7 @@ import {
 import { Player } from './player.js';
 import { NotesController } from './notes.js';
 import {
-  isNative, getNativeLibrary, chooseVideoFolder, rescanVideoFolder, chooseNotesFolder,
+  isNative, getNativeLibrary, chooseVideoFolder, rescanVideoFolder, chooseNotesFolder, chooseObsidianFolder,
   fetchVideoSubtitles, installNativeCallbacks,
 } from './bridge.js';
 import {
@@ -45,8 +45,13 @@ import {
   AUDIO_DEFAULT_PAD, AUDIO_WINDOW_SEC, AUDIO_MAX_CLIP_SEC, normalizeAudioPrefs, formatAudioClock,
   clampAudioRange, captureVideoAudio, isAudioCaptureSupported, sanitizeAudioClips,
 } from './audio-clip.js';
+import { buildObsidianPlan } from './obsidian-export.js';
+import {
+  isFsAccessSupported, loadObsidianHandle, storeObsidianHandle, pickObsidianFsHandle, queryFsPermission,
+  ensureFsPermission, writePlanToFs, writePlanToNative, writeZipToNative, makeObsidianZip,
+} from './obsidian-sync.js';
 
-const APP_VERSION = '2.3.2';
+const APP_VERSION = '2.4.0';
 const LS_RECENT = 'fl.recent.v1';
 const LS_LEXICON_PREFS = 'fl.lexiconPrefs.v1';
 const LS_AUDIO_PREFS = 'fl.audioPrefs.v1';
@@ -107,8 +112,10 @@ const state = {
     autoScanned: false,
     prevScanning: false,
     library: {
-      native: false, hasVideoFolder: false, hasNotesFolder: false, videoFolderName: '', notesFolderName: '',
-      videoPermissionLost: false, notesPermissionLost: false, scanning: false, scannedAt: 0, error: '', videos: [],
+      native: false, hasVideoFolder: false, hasNotesFolder: false, hasObsidianFolder: false,
+      videoFolderName: '', notesFolderName: '', obsidianFolderName: '',
+      videoPermissionLost: false, notesPermissionLost: false, obsidianPermissionLost: false,
+      scanning: false, scannedAt: 0, error: '', videos: [],
     },
   },
 };
@@ -132,6 +139,10 @@ let audioClipPreview = null; // 面板里「试听片段」用的 <audio>
 let audioClipPreviewId = '';
 let audioClipPreviewOn = false;
 let loadSeq = 0;
+let obsidianFsHandle = null;
+let obsidianBusy = false;
+let obsidianLastResult = null;
+let obsidianPickWaiter = null;
 
 // ============================================================
 // 本地持久化：最近观看与进度
@@ -264,10 +275,13 @@ function normalizeLibrary(lib) {
     native: true,
     hasVideoFolder: Boolean(src.hasVideoFolder),
     hasNotesFolder: Boolean(src.hasNotesFolder),
+    hasObsidianFolder: Boolean(src.hasObsidianFolder),
     videoFolderName: String(src.videoFolderName || ''),
     notesFolderName: String(src.notesFolderName || ''),
+    obsidianFolderName: String(src.obsidianFolderName || ''),
     videoPermissionLost: Boolean(src.videoPermissionLost),
     notesPermissionLost: Boolean(src.notesPermissionLost),
+    obsidianPermissionLost: Boolean(src.obsidianPermissionLost),
     scanning: Boolean(src.scanning),
     scannedAt: Number(src.scannedAt) || 0,
     error: String(src.error || ''),
@@ -348,6 +362,7 @@ function applyNativeLibrary(raw, { silent = false } = {}) {
   state.native.prevScanning = next.scanning;
   renderNativeLibrary();
   renderNotesFolderBar();
+  refreshObsidianUI();
   if (!silent && prevScanning && !next.scanning) {
     if (next.error) toast(next.error, { type: 'error', duration: 5200 });
     else if (next.hasVideoFolder) {
@@ -413,6 +428,7 @@ function handleNativeBack() {
   if (!$('#modal-confirm')?.classList.contains('hidden')) { $('#confirm-cancel')?.click(); return true; }
   if (notes?.isEditorOpen()) { notes.requestCloseEditor(); return true; }
   if (!$('#modal-audio')?.classList.contains('hidden')) { closeAudioPanel(); return true; }
+  if (isObsidianModalOpen()) { closeObsidianModal(); return true; }
   if ($('#modal-calendar') && !$('#modal-calendar').classList.contains('hidden')) { closeStudyCalendar(); return true; }
   if (!$('#modal-achievements')?.classList.contains('hidden')) { closeAchievements(); return true; }
   if (!$('#modal-lexicon')?.classList.contains('hidden')) { closeLexiconModal(); return true; }
@@ -510,6 +526,14 @@ function installNative() {
       } else {
         toast(`笔记文件夹已设置：${name}，之后生成的笔记会自动写入这里`, { type: 'success', duration: 3600 });
       }
+    },
+    obsidianPicked: (lib) => {
+      applyNativeLibrary(lib, { silent: true });
+      const ok = Boolean(state.native.library.hasObsidianFolder && !state.native.library.obsidianPermissionLost);
+      const name = state.native.library.obsidianFolderName || 'Obsidian 文件夹';
+      if (obsidianPickWaiter) { const resolve = obsidianPickWaiter; obsidianPickWaiter = null; resolve(ok); }
+      refreshObsidianUI();
+      if (ok) toast(`已选择 Obsidian 文件夹：${name}`, { type: 'success', duration: 3200 });
     },
     pause: () => {
       try { saveCurrentProgressNow(); } catch { /* noop */ }
@@ -1524,6 +1548,27 @@ function renderAudioPrefsUI() {
   if (auto) auto.setAttribute('aria-checked', String(audioPrefs.autoSaveToNotes));
   const trim = $('#audio-pref-autotrim');
   if (trim) trim.setAttribute('aria-checked', String(audioPrefs.autoTrim));
+  const quality = $('#audio-pref-quality');
+  if (quality) quality.value = audioPrefs.quality === 'high' ? 'high' : 'standard';
+}
+
+function audioQualityText(clipOrQuality) {
+  const q = typeof clipOrQuality === 'string' ? clipOrQuality : (clipOrQuality?.quality || 'standard');
+  if (q === 'high') {
+    const rate = Number(typeof clipOrQuality === 'object' ? clipOrQuality?.sampleRate : 0) || 48000;
+    const ch = Number(typeof clipOrQuality === 'object' ? clipOrQuality?.channels : 0) || 2;
+    return `高音质 · ${Math.round(rate / 100) / 10}kHz ${ch > 1 ? '立体声' : '单声道'}`;
+  }
+  return '标准音质 · 16kHz 单声道';
+}
+
+function setAudioQuality(value) {
+  audioPrefs = { ...audioPrefs, quality: value === 'high' ? 'high' : 'standard' };
+  saveAudioPrefs();
+  renderAudioPrefsUI();
+  toast(audioPrefs.quality === 'high' ? '已切换高音质：保留原采样率与立体声，抓取较慢、文件更大' : '已切换标准音质：16kHz 单声道，3× 加速抓取更省空间', { type: 'info', duration: 3600 });
+  if (audioPanel) renderAudioPanel();
+  if (state.ai.status === 'done') updateAudioBar();
 }
 
 function toggleAudioPref(which) {
@@ -1680,7 +1725,7 @@ function audioBarHTML() {
   const clip = st.clip;
   const rangeTxt = audioRangeText(clip ? { start: clip.start, end: clip.end } : st.range);
   let status;
-  if (clip) status = `<span class="is-ok">已截取原声 ${formatAudioClock(clip.duration)}</span>${clip.autoTrimmed ? '<span>已自动纠错收紧首尾静音</span>' : ''}`;
+  if (clip) status = `<span class="is-ok">已截取原声 ${formatAudioClock(clip.duration)}</span>${clip.autoTrimmed ? '<span>已自动纠错收紧首尾静音</span>' : ''}<span>${esc(audioQualityText(clip))}</span>`;
   else if (st.source === 'cue') status = '<span>按字幕时间轴</span>';
   else status = `<span>无字幕时间轴 · 默认前后 ${AUDIO_DEFAULT_PAD} 秒</span>`;
   return `<div class="frame-audio" data-audio-bar>
@@ -1811,7 +1856,7 @@ function renderAudioProgress() {
   const total = Math.max(0.1, p.sel.end - p.sel.start);
   const el = clamp(p.progress || 0, 0, total);
   box.classList.remove('hidden');
-  box.innerHTML = `<div>正在截取原声… ${el.toFixed(1)}s / ${total.toFixed(1)}s（实时录制中，请稍候）</div><div class="audio-progress-bar"><i style="width:${Math.round((el / total) * 100)}%"></i></div>`;
+  box.innerHTML = `<div>正在截取原声… ${el.toFixed(1)}s / ${total.toFixed(1)}s（加速抓取中，请稍候）</div><div class="audio-progress-bar"><i style="width:${Math.round((el / total) * 100)}%"></i></div>`;
 }
 
 function renderAudioResult() {
@@ -1834,7 +1879,7 @@ function renderAudioResult() {
   box.classList.remove('hidden');
   box.innerHTML = `<div class="audio-res-head">${icon('check')}<b>已截取原声 · ${formatAudioClock(c.duration)}</b></div>
     <div class="audio-wave" aria-hidden="true">${bars}</div>
-    <div class="audio-res-meta">原选区 ${esc(req)} → 实际保留 ${esc(actual)} · ${esc(trimNote)}</div>
+    <div class="audio-res-meta">原选区 ${esc(req)} → 实际保留 ${esc(actual)} · ${esc(trimNote)} · ${esc(audioQualityText(c))}</div>
     <div class="audio-res-actions">
       <button class="btn btn-ghost sm" type="button" data-audio-action="clip-preview" aria-pressed="${playing}">${icon(playing ? 'stop' : 'play')}<span>${playing ? '停止片段' : '试听片段'}</span></button>
       <button class="btn btn-ghost sm" type="button" data-audio-action="recapture">${icon('refresh')}<span>重新截取</span></button>
@@ -1861,7 +1906,7 @@ function renderAudioPanel() {
   if (cap) { cap.disabled = p.capturing; const sp = cap.querySelector('span'); if (sp) sp.textContent = p.capturing ? '正在截取…' : '截取原声'; }
   const pv = $('#audio-preview'); if (pv) pv.disabled = p.capturing;
   const hint = $('#audio-hint');
-  if (hint) hint.textContent = `以打开面板时的播放位置为中心，前后各 ${AUDIO_WINDOW_SEC} 秒内可调；单条最长 ${AUDIO_MAX_CLIP_SEC} 秒${audioPrefs.autoTrim ? '；截取时自动收紧首尾静音' : '；自动纠错已关闭，按选区原样截取'}`;
+  if (hint) hint.textContent = `以打开面板时的播放位置为中心，前后各 ${AUDIO_WINDOW_SEC} 秒内可调；单条最长 ${AUDIO_MAX_CLIP_SEC} 秒${audioPrefs.autoTrim ? '；截取时自动收紧首尾静音' : '；自动纠错已关闭，按选区原样截取'}；当前音质：${audioQualityText(audioPrefs.quality)}`;
   syncAudioPanelPreview();
   renderAudioProgress();
   renderAudioResult();
@@ -1921,7 +1966,7 @@ async function toggleClipPreview() {
 async function runAudioCapture() {
   const p = audioPanel;
   if (!p || p.capturing) return;
-  if (!isAudioCaptureSupported()) { p.error = '当前环境不支持截取原声（需要 Web Audio / MediaRecorder）'; renderAudioPanel(); return; }
+  if (!isAudioCaptureSupported()) { p.error = '当前环境不支持截取原声（需要 Web Audio）'; renderAudioPanel(); return; }
   if (p.previewing) stopAudioLoop();
   stopClipPreview();
   p.error = ''; p.clip = null; p.capturing = true; p.progress = 0;
@@ -1932,7 +1977,7 @@ async function runAudioCapture() {
   timer = setInterval(tickProgress, 120);
   try {
     const res = await captureVideoAudio(videoEl(), {
-      start: p.sel.start, end: p.sel.end, autoTrim: audioPrefs.autoTrim,
+      start: p.sel.start, end: p.sel.end, autoTrim: audioPrefs.autoTrim, quality: audioPrefs.quality,
       onProgress: (elapsed) => { panelRef.progress = elapsed; },
     });
     if (audioPanel !== panelRef) return;
@@ -1978,6 +2023,9 @@ function toNoteClip(clip) {
   return {
     id: clip.id || newClipId(), text: clip.text || '', start: clip.start, end: clip.end, duration: clip.duration,
     mime: clip.mime || 'audio/wav', dataUrl: clip.dataUrl, source: clip.source === 'cue' ? 'cue' : 'manual', createdAt: Date.now(),
+    quality: clip.quality === 'high' ? 'high' : 'standard',
+    sampleRate: Number(clip.sampleRate) || (clip.quality === 'high' ? 48000 : 16000),
+    channels: Number(clip.channels) || 1,
   };
 }
 
@@ -1986,7 +2034,7 @@ async function ensureFrameClip() {
   const st = ensureAudioState();
   if (st.clip && st.clip.dataUrl) return st.clip;
   const def = defaultAudioRange();
-  const res = await captureVideoAudio(videoEl(), { start: def.range.start, end: def.range.end, autoTrim: audioPrefs.autoTrim });
+  const res = await captureVideoAudio(videoEl(), { start: def.range.start, end: def.range.end, autoTrim: audioPrefs.autoTrim, quality: audioPrefs.quality });
   const clip = { ...res, id: newClipId(), text: audioSentenceText(), source: def.source, autoTrimmed: Boolean(audioPrefs.autoTrim && res.trimmed) };
   st.clip = clip;
   st.range = { start: res.start, end: res.end };
@@ -2166,6 +2214,282 @@ function openStudyCalendar() {
 
 function closeStudyCalendar() {
   studyCalendar?.close();
+}
+
+// ============================================================
+// 导入 Obsidian：方法 1 直写指定文件夹（桌面 FSA / 安卓 SAF）+ 方法 2 ZIP 导入包
+// 目录：<目标文件夹>/<归类>影视/<标题>.md + <标题>.assets/（批注图、原图、原声 WAV、结构化数据 JSON）
+// ============================================================
+function isObsidianModalOpen() {
+  return Boolean($('#modal-obsidian') && !$('#modal-obsidian').classList.contains('hidden'));
+}
+
+function setObsidianButtonsDisabled(disabled) {
+  for (const sel of ['#obs-pick-folder', '#obs-import-btn', '#obs-zip-btn']) {
+    const b = $(sel);
+    if (b) b.disabled = Boolean(disabled);
+  }
+}
+
+function setObsidianProgress(text = '', { busy = false, error = false } = {}) {
+  const box = $('#obs-progress');
+  if (!box) return;
+  if (!text) { box.className = 'obs-progress hidden'; box.innerHTML = ''; return; }
+  box.className = `obs-progress${busy ? ' is-busy' : ''}${error ? ' is-error' : ''}`;
+  box.textContent = text;
+}
+
+function setObsidianResult(html = '', type = 'success') {
+  const box = $('#obs-result');
+  if (!box) return;
+  if (!html) { box.className = 'obs-result hidden'; box.innerHTML = ''; return; }
+  box.className = `obs-result is-${type === 'error' ? 'error' : 'success'}`;
+  box.innerHTML = html;
+}
+
+let obsidianUiSeq = 0;
+async function refreshObsidianUI() {
+  const seq = ++obsidianUiSeq;
+  const nameEl = $('#obs-target-name');
+  const hintEl = $('#obs-target-hint');
+  const pickBtn = $('#obs-pick-folder');
+  const again = $('#obs-again-btn');
+  let name = '尚未选择';
+  let hint = '选择 Obsidian 库里的目标文件夹；各个〈归类〉影视文件夹会直接平行放在它下面。';
+  let pickLabel = '选择文件夹';
+  if (isNative()) {
+    const lib = state.native.library;
+    if (lib.hasObsidianFolder && !lib.obsidianPermissionLost) {
+      name = lib.obsidianFolderName || '已选择的文件夹';
+      hint = `Android 已授权；点击「一键导入」直接写入「${name}」，各视频文件夹平行放在这里。`;
+      pickLabel = '更换文件夹';
+    } else if (lib.obsidianPermissionLost) {
+      hint = '之前的 Obsidian 文件夹授权已失效，请重新选择。';
+      pickLabel = '重新选择';
+    } else {
+      hint = '首次点击「一键导入」或「选择文件夹」会打开系统目录选择器；只需选择一次，之后可一键写入。';
+    }
+  } else if (obsidianFsHandle) {
+    name = obsidianFsHandle.name || '已选择的文件夹';
+    const perm = await queryFsPermission(obsidianFsHandle);
+    if (seq !== obsidianUiSeq) return;
+    if (perm === 'granted') {
+      hint = `已授权写入「${name}」；再点「一键导入」即可直接更新，各视频文件夹平行放在该文件夹下。`;
+      pickLabel = '更换文件夹';
+    } else if (perm === 'denied') {
+      hint = '这个文件夹的写入权限已被拒绝，请重新选择 Obsidian 文件夹。';
+      pickLabel = '重新选择';
+    } else {
+      hint = '文件夹已记住；点击「一键导入」时浏览器会请求一次写入权限。';
+      pickLabel = '更换文件夹';
+    }
+  } else if (!isFsAccessSupported()) {
+    hint = '当前浏览器不支持直接写文件夹，请使用「导出 ZIP 导入包」（解压后放进 Obsidian 库）。';
+  } else {
+    hint = '首次点击「一键导入」或「选择文件夹」会弹出目录选择器；只需选择一次，之后可一键直写。';
+  }
+  if (seq !== obsidianUiSeq) return;
+  if (nameEl) nameEl.textContent = name;
+  if (hintEl) hintEl.textContent = hint;
+  if (pickBtn) pickBtn.textContent = pickLabel;
+  if (again) again.hidden = !(obsidianFsHandle || (isNative() && state.native.library.hasObsidianFolder));
+}
+
+async function pickObsidianTarget() {
+  if (isNative()) {
+    if (!chooseObsidianFolder()) {
+      toast('当前版本不支持选择 Obsidian 文件夹，请更新 APK', { type: 'warn' });
+      return false;
+    }
+    const picked = await new Promise((resolve) => {
+      obsidianPickWaiter = resolve;
+      setTimeout(() => { if (obsidianPickWaiter === resolve) { obsidianPickWaiter = null; resolve(false); } }, 90000);
+    });
+    await refreshObsidianUI();
+    return picked;
+  }
+  if (!isFsAccessSupported()) {
+    toast('当前浏览器不支持选择文件夹，请使用「导出 ZIP 导入包」', { type: 'warn', duration: 4200 });
+    return false;
+  }
+  try {
+    const handle = await pickObsidianFsHandle();
+    if (!handle) return false;
+    obsidianFsHandle = handle;
+    await storeObsidianHandle(handle);
+    toast(`已选择 Obsidian 文件夹：${handle.name || '目标文件夹'}`, { type: 'success', duration: 3000 });
+    await refreshObsidianUI();
+    return true;
+  } catch (err) {
+    toast(`选择文件夹失败：${err?.message || err || '未知错误'}`, { type: 'error', duration: 4800 });
+    return false;
+  }
+}
+
+async function ensureObsidianTarget() {
+  if (isNative()) {
+    const lib = state.native.library;
+    if (lib.hasObsidianFolder && !lib.obsidianPermissionLost) return true;
+    return pickObsidianTarget();
+  }
+  if (!isFsAccessSupported()) {
+    toast('当前浏览器不支持直接写入文件夹，请使用「导出 ZIP 导入包」', { type: 'warn', duration: 4600 });
+    return false;
+  }
+  if (!obsidianFsHandle) obsidianFsHandle = await loadObsidianHandle();
+  if (!obsidianFsHandle) return pickObsidianTarget();
+  const ok = await ensureFsPermission(obsidianFsHandle, { request: true });
+  if (ok) { await refreshObsidianUI(); return true; }
+  toast('Obsidian 文件夹授权已失效，请重新选择', { type: 'warn', duration: 4200 });
+  return pickObsidianTarget();
+}
+
+async function runObsidianImport() {
+  if (obsidianBusy) return null;
+  const list = notes?.notes || [];
+  if (!list.length) {
+    setObsidianResult('还没有可导入的笔记：先在视频模式解析并生成几条笔记。', 'error');
+    toast('还没有可导入的笔记', { type: 'info', duration: 2800 });
+    return { ok: false, error: 'empty' };
+  }
+  obsidianBusy = true;
+  setObsidianButtonsDisabled(true);
+  setObsidianResult('');
+  setObsidianProgress('准备导入…', { busy: true });
+  try {
+    const targetOk = await ensureObsidianTarget();
+    if (!targetOk) { setObsidianProgress(''); return null; }
+    const plan = buildObsidianPlan(list, { exportedAt: Date.now() });
+    const targetName = isNative()
+      ? (state.native.library.obsidianFolderName || 'Obsidian 文件夹')
+      : (obsidianFsHandle?.name || '目标文件夹');
+    let res;
+    if (isNative()) {
+      res = writePlanToNative(plan, {
+        onProgress: (done, total, p) => setObsidianProgress(`正在写入 ${done} / ${total} · ${p}`, { busy: true }),
+      });
+    } else {
+      res = await writePlanToFs(obsidianFsHandle, plan, {
+        onProgress: (done, total, p) => setObsidianProgress(`正在写入 ${done} / ${total} · ${p}`, { busy: true }),
+      });
+    }
+    if (!res?.ok) {
+      const msg = res?.firstError?.error || '写入失败';
+      throw Object.assign(new Error(msg), { code: res?.firstError?.code || '' });
+    }
+    const summary = {
+      ok: true, kind: 'direct', targetName, noteCount: plan.noteCount, assetCount: plan.assetCount,
+      files: plan.files.length, folders: plan.folders, bytes: plan.totalBytes, exportedAt: plan.exportedAt,
+    };
+    obsidianLastResult = summary;
+    setObsidianProgress('');
+    const folderText = plan.folders.slice(0, 4).map(esc).join('、') + (plan.folders.length > 4 ? ` 等 ${plan.folders.length} 个文件夹` : '');
+    setObsidianResult(
+      `<b>已导入 ${plan.noteCount} 篇笔记 · ${plan.assetCount} 个附件</b> 到 <code>${esc(targetName)}</code>` +
+      `<small>共写入 ${plan.files.length} 个文件 · ${folderText}；Markdown、批注图、原图、原声 WAV 与结构化数据均已保留。</small>`,
+      'success',
+    );
+    toast(`已导入 Obsidian：${plan.noteCount} 篇笔记、${plan.assetCount} 个附件`, { type: 'success', duration: 3800 });
+    return summary;
+  } catch (err) {
+    const msg = String(err?.message || err || '导入失败');
+    const summary = { ok: false, kind: 'direct', error: msg };
+    obsidianLastResult = summary;
+    setObsidianProgress('');
+    setObsidianResult(`导入失败：${esc(msg)}`, 'error');
+    toast(`导入 Obsidian 失败：${msg}`, { type: 'error', duration: 5200 });
+    return summary;
+  } finally {
+    obsidianBusy = false;
+    setObsidianButtonsDisabled(false);
+    refreshObsidianUI();
+  }
+}
+
+async function runObsidianZip() {
+  if (obsidianBusy) return null;
+  const list = notes?.notes || [];
+  if (!list.length) {
+    setObsidianResult('还没有可导出的笔记：先在视频模式解析并生成几条笔记。', 'error');
+    toast('还没有可导出的笔记', { type: 'info', duration: 2800 });
+    return { ok: false, error: 'empty' };
+  }
+  obsidianBusy = true;
+  setObsidianButtonsDisabled(true);
+  setObsidianResult('');
+  setObsidianProgress('正在生成 Obsidian ZIP 导入包…', { busy: true });
+  try {
+    const plan = buildObsidianPlan(list, { exportedAt: Date.now() });
+    if (isNative()) {
+      const targetOk = await ensureObsidianTarget();
+      if (!targetOk) { setObsidianProgress(''); return null; }
+      const res = writeZipToNative(plan);
+      if (!res?.ok) throw new Error(res?.error || '保存 ZIP 失败');
+      const targetName = state.native.library.obsidianFolderName || 'Obsidian 文件夹';
+      const summary = {
+        ok: true, kind: 'zip', filename: res.filename, targetName, nativeSaved: true,
+        noteCount: plan.noteCount, assetCount: plan.assetCount, files: plan.files.length, bytes: res.bytes, folders: plan.folders, exportedAt: plan.exportedAt,
+      };
+      obsidianLastResult = summary;
+      setObsidianProgress('');
+      setObsidianResult(
+        `<b>已生成 ZIP 导入包：<code>${esc(res.filename)}</code></b>` +
+        `<small>已保存到 Obsidian 文件夹 <code>${esc(targetName)}</code>（${formatBytes(res.bytes)} · ${plan.noteCount} 篇笔记 · ${plan.assetCount} 个附件）；在文件管理器里解压到该文件夹即可。</small>`,
+        'success',
+      );
+      toast(`ZIP 已保存到 Obsidian 文件夹：${res.filename}`, { type: 'success', duration: 4200 });
+      return summary;
+    }
+    const { filename, bytes } = makeObsidianZip(plan);
+    downloadBlob(filename, new Blob([bytes], { type: 'application/zip' }));
+    const summary = {
+      ok: true, kind: 'zip', filename, nativeSaved: false,
+      noteCount: plan.noteCount, assetCount: plan.assetCount, files: plan.files.length, bytes: bytes.length, folders: plan.folders, exportedAt: plan.exportedAt,
+    };
+    obsidianLastResult = summary;
+    setObsidianProgress('');
+    setObsidianResult(
+      `<b>已生成 ZIP 导入包：<code>${esc(filename)}</code></b>` +
+      `<small>${plan.noteCount} 篇笔记 · ${plan.assetCount} 个附件 · ${formatBytes(bytes.length)}；解压后把里面的〈归类〉影视文件夹直接放进 Obsidian 目标文件夹。</small>`,
+      'success',
+    );
+    toast(`已生成 Obsidian ZIP 导入包：${filename}`, { type: 'success', duration: 4200 });
+    return summary;
+  } catch (err) {
+    const msg = String(err?.message || err || '导出失败');
+    const summary = { ok: false, kind: 'zip', error: msg };
+    obsidianLastResult = summary;
+    setObsidianProgress('');
+    setObsidianResult(`生成 ZIP 失败：${esc(msg)}`, 'error');
+    toast(`生成 ZIP 失败：${msg}`, { type: 'error', duration: 5200 });
+    return summary;
+  } finally {
+    obsidianBusy = false;
+    setObsidianButtonsDisabled(false);
+    refreshObsidianUI();
+  }
+}
+
+function openObsidianModal() {
+  const modal = $('#modal-obsidian');
+  if (!modal) return;
+  setObsidianProgress('');
+  setObsidianResult('');
+  modal.classList.remove('hidden');
+  refreshObsidianUI();
+  if (!isNative() && !obsidianFsHandle) {
+    loadObsidianHandle().then((h) => { if (h) { obsidianFsHandle = h; refreshObsidianUI(); } }).catch(() => {});
+  }
+  setTimeout(() => { try { modal.querySelector('[data-close="obsidian"]')?.focus({ preventScroll: true }); } catch { /* noop */ } }, 30);
+}
+
+function closeObsidianModal() {
+  const modal = $('#modal-obsidian');
+  if (!modal) return;
+  if (obsidianPickWaiter) { const resolve = obsidianPickWaiter; obsidianPickWaiter = null; resolve(false); }
+  modal.classList.add('hidden');
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && modal.contains(active)) active.blur();
 }
 
 function setAppMode(mode) {
@@ -3961,7 +4285,7 @@ function updateNoteCount() {
 
 function isAnyModalOpen() {
   if (state.appMode === 'lexicon' || state.appMode === 'notes') return true; // 词表 / 笔记模式下不接受拖拽上传视频 / 字幕
-  return ['#modal-confirm', '#modal-note', '#modal-settings', '#modal-help', '#modal-audio', '#modal-calendar', '#modal-achievements', '#profile-pop', '#modal-lexicon'].some((sel) => {
+  return ['#modal-confirm', '#modal-note', '#modal-settings', '#modal-help', '#modal-audio', '#modal-calendar', '#modal-obsidian', '#modal-achievements', '#profile-pop', '#modal-lexicon'].some((sel) => {
     const el = $(sel);
     return el && !el.classList.contains('hidden');
   });
@@ -4193,6 +4517,7 @@ function bindEvents() {
   // ---- 原声偏好（设置弹窗） ----
   $('#audio-pref-autosave')?.addEventListener('click', () => toggleAudioPref('autosave'));
   $('#audio-pref-autotrim')?.addEventListener('click', () => toggleAudioPref('autotrim'));
+  $('#audio-pref-quality')?.addEventListener('change', (ev) => setAudioQuality(ev.target.value));
   $('#classify-pref-autofolder')?.addEventListener('click', () => toggleClassifyAutoFolder());
 
   // ---- 原声选区 / 截取面板 ----
@@ -4338,6 +4663,15 @@ function bindEvents() {
   // ---- 成就面板 ----
   $('#btn-notes-calendar')?.addEventListener('click', () => openStudyCalendar());
   $('#nv-calendar-btn')?.addEventListener('click', () => openStudyCalendar());
+  $('#btn-notes-obsidian')?.addEventListener('click', () => openObsidianModal());
+  $('#nv-obsidian-btn')?.addEventListener('click', () => openObsidianModal());
+  $('#modal-obsidian')?.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-close="obsidian"]')) closeObsidianModal();
+  });
+  $('#modal-obsidian')?.addEventListener('mousedown', (ev) => { if (ev.target === ev.currentTarget) closeObsidianModal(); });
+  $('#obs-pick-folder')?.addEventListener('click', () => pickObsidianTarget());
+  $('#obs-import-btn')?.addEventListener('click', () => runObsidianImport());
+  $('#obs-zip-btn')?.addEventListener('click', () => runObsidianZip());
 
   $('#modal-achievements')?.addEventListener('click', (ev) => {
     if (ev.target.closest('[data-close="achievements"]')) closeAchievements();
@@ -4377,6 +4711,11 @@ function onGlobalKeydown(ev) {
   const audioModalOpen = $('#modal-audio') && !$('#modal-audio').classList.contains('hidden');
   if (audioModalOpen) {
     if (ev.key === 'Escape') { ev.preventDefault(); closeAudioPanel(); }
+    return;
+  }
+  const obsidianOpen = isObsidianModalOpen();
+  if (obsidianOpen) {
+    if (ev.key === 'Escape') { ev.preventDefault(); if (!obsidianBusy) closeObsidianModal(); }
     return;
   }
   const calendarModalOpen = $('#modal-calendar') && !$('#modal-calendar').classList.contains('hidden');
@@ -4479,6 +4818,12 @@ async function init() {
   loadClassifyPrefs();
   renderClassifyPrefsUI();
   loadStudyLog();
+  if (!isNative()) {
+    loadObsidianHandle().then((handle) => {
+      obsidianFsHandle = handle;
+      if (isObsidianModalOpen()) refreshObsidianUI();
+    }).catch(() => {});
+  }
   await loadLexiconItems();
   $('#set-provider').innerHTML = Object.entries(PROVIDERS)
     .map(([id, p]) => `<option value="${esc(id)}">${esc(p.label)}</option>`).join('');
@@ -4548,6 +4893,14 @@ async function init() {
     get studyLog() { return studyLog; },
     get calendar() { return studyCalendar; },
     openCalendar: openStudyCalendar, closeCalendar: closeStudyCalendar,
+    obsidian: {
+      open: openObsidianModal, close: closeObsidianModal, importAll: runObsidianImport, exportZip: runObsidianZip,
+      status: () => ({
+        busy: obsidianBusy, lastResult: obsidianLastResult,
+        targetName: isNative() ? (state.native.library.obsidianFolderName || '') : (obsidianFsHandle?.name || ''),
+        targetKind: isNative() ? 'native' : (obsidianFsHandle ? 'fs' : ''),
+      }),
+    },
     get classifyPrefs() { return { ...classifyPrefs }; },
     toggleClassifyAutoFolder,
     get achievements() { return achievementSummary(notes?.notes || []); },
@@ -4560,11 +4913,11 @@ async function init() {
       return {
         key: st.key, range: st.range ? { ...st.range } : null, source: st.source, attachNext: Boolean(st.attachNext),
         loop: st.loop ? { start: st.loop.start, end: st.loop.end, owner: st.loop.owner } : null,
-        clip: st.clip ? { id: st.clip.id, duration: st.clip.duration, start: st.clip.start, end: st.clip.end, trimmed: Boolean(st.clip.trimmed), autoTrimmed: Boolean(st.clip.autoTrimmed), mime: st.clip.mime, text: st.clip.text, bytes: st.clip.bytes, dataUrlLength: (st.clip.dataUrl || '').length, requested: st.clip.requested || null } : null,
+        clip: st.clip ? { id: st.clip.id, duration: st.clip.duration, start: st.clip.start, end: st.clip.end, trimmed: Boolean(st.clip.trimmed), autoTrimmed: Boolean(st.clip.autoTrimmed), mime: st.clip.mime, text: st.clip.text, bytes: st.clip.bytes, quality: st.clip.quality || 'standard', sampleRate: st.clip.sampleRate || 16000, channels: st.clip.channels || 1, captureSpeed: st.clip.captureSpeed || 1, dataUrlLength: (st.clip.dataUrl || '').length, requested: st.clip.requested || null } : null,
         panel: audioPanel ? {
           open: panelOpen, anchor: audioPanel.anchor, winMin: audioPanel.winMin, winMax: audioPanel.winMax,
           sel: { ...audioPanel.sel }, defaultSel: { ...audioPanel.defaultSel }, previewing: Boolean(audioPanel.previewing), capturing: Boolean(audioPanel.capturing),
-          clip: audioPanel.clip ? { duration: audioPanel.clip.duration, start: audioPanel.clip.start, end: audioPanel.clip.end, trimmed: Boolean(audioPanel.clip.trimmed), autoTrimmed: Boolean(audioPanel.clip.autoTrimmed), requested: audioPanel.clip.requested || null } : null,
+          clip: audioPanel.clip ? { duration: audioPanel.clip.duration, start: audioPanel.clip.start, end: audioPanel.clip.end, trimmed: Boolean(audioPanel.clip.trimmed), autoTrimmed: Boolean(audioPanel.clip.autoTrimmed), quality: audioPanel.clip.quality || 'standard', sampleRate: audioPanel.clip.sampleRate || 16000, channels: audioPanel.clip.channels || 1, captureSpeed: audioPanel.clip.captureSpeed || 1, requested: audioPanel.clip.requested || null } : null,
           error: audioPanel.error || '',
         } : null,
         prefs: { ...audioPrefs },

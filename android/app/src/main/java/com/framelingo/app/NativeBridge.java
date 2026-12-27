@@ -63,6 +63,11 @@ public class NativeBridge {
     }
 
     @JavascriptInterface
+    public void chooseObsidianFolder() {
+        activity.launchFolderPicker(MainActivity.REQ_OBSIDIAN);
+    }
+
+    @JavascriptInterface
     public void rescanFolder() {
         activity.rescanAndNotify();
     }
@@ -97,6 +102,11 @@ public class NativeBridge {
     @JavascriptInterface
     public String syncNoteAudio(String id, String filename, String mime, String base64, String subfolder) {
         return library.syncNoteAudio(id, filename, mime, base64, subfolder).toString();
+    }
+
+    @JavascriptInterface
+    public String writeObsidianFile(String relativePath, String mime, String base64) {
+        return library.writeObsidianFile(relativePath, mime, base64).toString();
     }
 
     @JavascriptInterface

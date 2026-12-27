@@ -2,11 +2,11 @@
 
 **看剧学语言：把不懂的那一帧留给 AI，连同截图一起收进可圈可点的图影笔记。**
 
-帧语是一个跑在本机的本地视频学习播放器：看日剧、美剧或任何外语视频时，遇到生词、没听清的台词或读不懂的字幕，按一下按钮（或快捷键 `A`），它会把**当前这一帧画面**发给你自己的 AI 视觉模型，解析画面中的台词、生词、语法与语境；再点「生成笔记」，就能把截图、讲解、圈画批注一并收进笔记。它还支持**自动读取视频所在文件夹的全部字幕并按 S01E03 等剧集编码自动匹配外部字幕**、**只截取视频里角色的真实原声**来反复听、按**单词表选择栏**过滤的词表模式、按**笔记模式**快速浏览复习（自定义每行密度、段位 / 归类范围筛选、浏览 / 读音计数、青铜 / 白银 / 黄金 / 非凡五档「熔金余烬」段位方框、20 项成就 + 每篇笔记 +1 不限分）、**学习日历 / 学习日志**（记录每天新建 / 回看 / 读音，评价日 / 周 / 月学习，并按天查看当天笔记；笔记栏与笔记模式顶部均有入口）、**平板缩小时折叠为单喇叭 + 竖直音量浮层**、**打开笔记默认预览讲解**，以及 Android 原生安装包。
+帧语是一个跑在本机的本地视频学习播放器：看日剧、美剧或任何外语视频时，遇到生词、没听清的台词或读不懂的字幕，按一下按钮（或快捷键 `A`），它会把**当前这一帧画面**发给你自己的 AI 视觉模型，解析画面中的台词、生词、语法与语境；再点「生成笔记」，就能把截图、讲解、圈画批注一并收进笔记。它还支持**自动读取视频所在文件夹的全部字幕并按 S01E03 等剧集编码自动匹配外部字幕**、**只截取视频里角色的真实原声**来反复听、按**单词表选择栏**过滤的词表模式、按**笔记模式**快速浏览复习（自定义每行密度、段位 / 归类范围筛选、浏览 / 读音计数、青铜 / 白银 / 黄金 / 非凡五档「熔金余烬」段位方框、20 项成就 + 每篇笔记 +1 不限分）、**学习日历 / 学习日志**（记录每天新建 / 回看 / 读音，评价日 / 周 / 月学习，并按天查看当天笔记；笔记栏与笔记模式顶部均有入口）、**导入 Obsidian**（一键直写指定文件夹 / ZIP 导入包，视频归类文件夹平行迁移，完整保留 Markdown、批注图、原图与原声 WAV）、**原声截取加速与高音质模式**、**平板缩小时折叠为单喇叭 + 竖直音量浮层**、**打开笔记默认预览讲解**，以及 Android 原生安装包。
 
 - **桌面版**：原生 ES Modules + CSS + Canvas + IndexedDB，零运行时依赖；`node server.mjs` 即可使用。
 - **Android 版**：Java + WebView 壳工程，内置本机回环 HTTP 服务与原生桥，适配 SAF 文件夹、安全区、竖屏 / 横屏与大平板。
-- **当前版本**：v2.3.2（APK `versionCode 15`）
+- **当前版本**：v2.4.0（APK `versionCode 16`）
 
 ![首页](docs/screenshots/landing.png)
 
@@ -97,6 +97,20 @@
 - **留在笔记模式**：`Esc`、Android 返回键、关闭按钮或遮罩都只关日历，不退出笔记模式；在日历里点当天笔记打开编辑器，关闭编辑器后回到笔记模式并刷新卡片浏览计数。
 - **手机端**：≤700px 高度 34px；≤480px 只留 36px 日历图标按钮，位于第一行标题右侧、控制条上方，无横向溢出。
 
+### 导入 Obsidian（v2.4）
+
+- **入口**：笔记列表工具条的 Obsidian 图标按钮 `#btn-notes-obsidian`，或笔记模式顶部的「Obsidian」按钮 `#nv-obsidian-btn`，打开「导入 Obsidian」模态框。
+- **方法 1 · 一键直写指定文件夹**：桌面用 File System Access API 选择一次 Obsidian 目标文件夹（句柄存 IndexedDB，之后直接复用；首次点击「一键导入 Obsidian」自动弹目录选择器）；Android 用 SAF 系统目录选择器授权 Obsidian 文件夹，经原生桥 `writeObsidianFile` 递归建目录并覆盖写入。
+- **方法 2 · ZIP 导入包**：纯 JS store ZIP 生成 `FrameLingo-Obsidian-YYYYMMDD-HHmm.zip`，解压后与方法 1 目录结构完全一致；桌面直接下载，Android 保存到已选 Obsidian 文件夹根目录。
+- **平行视频文件夹**：目标文件夹根目录直接放 `<归类>影视/`（未归类 → `未归类/`），不额外套 `FrameLingo/`；每篇笔记为 `<标题>.md` + `<标题>.assets/`（`<标题> - 批注.<ext>`、`<标题> - 原图.<ext>`、`<标题> - 原声N.<ext>`、`结构化数据.json`），根目录另有 `.framelingo-export.json`；同名笔记追加短 id 防覆盖。
+- **Obsidian 原生格式**：YAML frontmatter（`title / tags / category / video / time / timeSeconds / tier / views / listens / noteId / source / created / updated`）+ `![[批注图]]` + `> [!info] 来源` callout（含 `[[原图]]`）+ AI 讲解正文 + `## 原声`（`![[...wav]]`）+ `## 我的批注`；不再内嵌 base64。
+- **一点不少**：批注图与原始截图各自成文件；所有原声写成独立 WAV（或原格式）；`结构化数据.json` 保留 `strokes`、`analysis`、`comments`、全部元数据与附件映射。当前为覆盖式全量导入（同路径覆盖，不做增量冲突跳过 / 自动删除）。
+
+### 原声截取加速与音质模式（v2.4）
+
+- **加速**：原声截取改用 `ScriptProcessor` 直接抓 PCM，标准音质以 3× 倍速静音抓取后还原时间轴并重采样到 16kHz 单声道（不再经过 MediaRecorder + `decodeAudioData`），典型选区等待时间从约 5–10 秒降到约 1–3 秒；带管线延迟补偿，自动纠错仍能补回字幕漏掉的尾音。
+- **高音质**：设置 → 原声音质 `#audio-pref-quality` 可选「标准」（16kHz 单声道，32KB/秒，3× 加速）或「高音质」（原采样率 44.1/48kHz 立体声 16-bit PCM WAV，约 176–192KB/秒，原速抓取）；偏好保存在 `fl.audioPrefs.v1.quality`；结果区 / 原声条会标出当前音质。
+
 ### 自定义词库与 CSV 导入
 
 - 设置 → 自定义词库：内置考级词表（日语 N2 1565 条、英语四级 1200 条、英语六级 800 条）默认启用，可用开关整体屏蔽；每个自定义词库可绑定「通用 / 日语 N2 / 英语四六级」，同一模式最多 3 个自定义词库、最多 8 个候选，解析时自定义命中优先、内置补足。
@@ -176,9 +190,17 @@ cherish,/ˈtʃerɪʃ/,珍惜；珍爱,动词,四级核心
 | --- | --- |
 | ![笔记模式日历入口](docs/screenshots/notes-mode-calendar-entry.png) | ![笔记模式日历](docs/screenshots/notes-mode-calendar-open.png) |
 
-| 手机 · 笔记模式顶部日历图标 |
+| 手机 · 笔记模式顶部日历图标 | 导入 Obsidian · 一键直写 / ZIP |
+| --- | --- |
+| ![手机笔记模式日历入口](docs/screenshots/notes-mode-calendar-mobile.png) | ![导入 Obsidian](docs/screenshots/obsidian-import-modal.png) |
+
+| 导入 Obsidian 完成（平行归类文件夹） | 高音质设置（标准 / 高音质） |
+| --- | --- |
+| ![Obsidian 导入结果](docs/screenshots/obsidian-import-result.png) | ![原声音质设置](docs/screenshots/audio-quality-pref.png) |
+
+| 高音质立体声原声结果 |
 | --- |
-| ![手机笔记模式日历入口](docs/screenshots/notes-mode-calendar-mobile.png) |
+| ![高音质原声结果](docs/screenshots/audio-high-quality-result.png) |
 
 更多截图（测试运行时生成）位于 `tests/screenshots/`，完整说明见 [docs/](docs/)。
 
@@ -199,8 +221,8 @@ node server.mjs
 
 ### Android 版
 
-- 直接安装：下载仓库里的 [`release/FrameLingo-v2.3.2.apk`](release/FrameLingo-v2.3.2.apk) 拷到手机安装（需在系统中允许安装未知来源应用）。应用 ID `com.framelingo.app`，最低 Android 8.0（API 26），目标与编译 SDK 36。APK 为 debug 签名，适合直接安装体验；正式分发请用 Android Studio 生成签名 release 包。
-- 校验：`release/SHA256SUMS.txt`（SHA-256 `25f7ed5744136ff47a7c5e9d0594aa51e44ef3ec6652a701d37b0275a91ec2e2`，7,050,989 字节）。
+- 直接安装：下载仓库里的 [`release/FrameLingo-v2.4.0.apk`](release/FrameLingo-v2.4.0.apk) 拷到手机安装（需在系统中允许安装未知来源应用）。应用 ID `com.framelingo.app`，最低 Android 8.0（API 26），目标与编译 SDK 36。APK 为 debug 签名，适合直接安装体验；正式分发请用 Android Studio 生成签名 release 包。
+- 校验：`release/SHA256SUMS.txt`（SHA-256 `71f5d87ef21c291280b84ed24db91977b04831aa6c28d1978f871fa81f0f229f`，7,070,499 字节）。
 - 从源码构建：
 
 ```powershell
@@ -224,6 +246,8 @@ cd android
 7. **导入自己的词库**：设置 → 自定义词库 →「导入自定义词库」，按上方 CSV 格式准备文件（可先下载模板），导入后勾选要绑定的学习模式。
 8. **笔记模式复习**：点底部任务栏第三个图标进入笔记模式；顶部「每行」调整每行显示 1–6 篇，「段位范围」筛选段位（普通 / 青铜 / 白银 / 黄金 / 非凡），「归类」按视频所在文件夹名筛选；卡片显示归类胶囊、浏览次数 / 读音次数与熔金余烬段位方框；点卡片回看，点「成就」查看 20 项成就与成就点（每篇笔记 +1 不限分）；设置里可开启「自归类笔记到文件夹」，让 Android 笔记按「〈视频文件夹名〉影视」子文件夹归档。
 9. **学习日历**：在笔记栏点右上角日历按钮，或在**笔记模式顶部**点「学习日历」按钮打开；月历里带橙点的日期表示当天有学习记录，点击任意一天查看当天记录 / 回看的笔记，以及当日、本周、本月三档学习评价；点击笔记可直接打开回看。`Esc`、返回键或点遮罩关闭（在笔记模式打开的日历关闭后仍留在笔记模式）。
+10. **导入 Obsidian**：在笔记栏点 Obsidian 图标，或在**笔记模式顶部**点「Obsidian」；首次点「一键导入 Obsidian」选择 Obsidian 目标文件夹后直接写入（之后每次一键覆盖更新），也可点「导出 ZIP 导入包」解压到目标文件夹；`<归类>影视/` 会作为平行文件夹出现在目标文件夹下。
+11. **原声音质**：设置 → 原声音质可在「标准」（16kHz 单声道，3× 加速）与「高音质」（原采样率立体声，原速）之间切换，截取结果会显示当前音质。
 
 ### 快捷键（桌面）
 
@@ -280,6 +304,8 @@ FrameLingo/
 │     ├─ note-category.js       自动归类纯数据：归类标签规整、「<归类>影视」子文件夹名、fl.classifyPrefs.v1、归类列表与筛选
 │     ├─ study-log.js           学习日志纯数据：fl.studyLog.v1、新建 / 回看 / 读音事件、旧笔记补登、月历 42 格、日 / 周 / 月评价
 │     ├─ study-calendar.js      学习日历弹窗控制器：月历切换、日 / 周 / 月评价卡、当天记录与回看笔记列表、打开笔记
+│     ├─ obsidian-export.js     Obsidian 导出纯逻辑：平行归类文件夹、frontmatter + Wikilink Markdown、批注图 / 原图 / 原声 / 结构化数据侧车、纯 JS store ZIP
+│     ├─ obsidian-sync.js       Obsidian 写入适配：桌面 File System Access 句柄与递归写入、Android 原生写文件、ZIP 保存
 │     ├─ audio-clip.js          角色原声：能量包络 / 自动纠错 / 16k WAV 编码 / 实时截取
 │     ├─ notes.js               笔记列表、编辑器、批注、原声播放 / 循环洗脑、同步、浏览 / 读音计数（生成后首次编辑不计）
 │     ├─ player.js              播放器、逐帧、截图、字幕叠加、全屏 / 沉浸
@@ -291,7 +317,7 @@ FrameLingo/
 │     └─ util.js                图标、toast、确认框、下载、格式工具
 ├─ android/                     Android 工程（Java + WebView + 本机回环 + 原生桥；Gradle wrapper）
 ├─ scripts/                     示例视频 / 音轨样本 / PGS 样本生成脚本
-├─ tests/                       13 套自动化测试（133 步）与 fixtures / helpers / mock-ai
+├─ tests/                       14 套自动化测试（139 步）与 fixtures / helpers / mock-ai
 ├─ release/                     Android APK 与 SHA256SUMS.txt
 └─ docs/                        截图、架构、测试、设计、更新日志
 ```
@@ -307,7 +333,7 @@ npm install
 npm test
 ```
 
-`npm test` 依次运行 **13 套 133 步**离线端到端测试（随机空闲端口 + 本机 Mock AI，不访问外网）：
+`npm test` 依次运行 **14 套 139 步**离线端到端测试（随机空闲端口 + 本机 Mock AI，不访问外网）：
 
 | 套件 | 步数 | 覆盖 |
 | --- | --- | --- |
@@ -318,20 +344,21 @@ npm test
 | `tests/vocab.mjs` | 10 | 词表合并、选择栏过滤、搜索、知识库橙色命中、相关笔记、平板 / 手机适配 |
 | `tests/notes-mode.mjs` | 7 | 笔记模式、浏览 / 读音计数规则、密度 1–6 列、段位范围 0–4、归类偏好、五档熔金余烬方框（含白银）、20 项成就 + 无限笔记分与晋升解锁、手机适配 |
 | `tests/study-calendar.mjs` | 6 | 学习日志纯模块（日期 / 网格 / 补登 / 日周月五档评价）、桌面入口与空日历、按天查看记录 / 回看笔记、真实行为计数与持久化、手机 390×844 单列适配、笔记模式顶部「学习日历」入口（桌面 / 手机、Esc / 返回键留笔记模式、从日历点笔记再返回） |
+| `tests/obsidian-sync.mjs` | 5 | Obsidian 导出纯模块（平行归类文件夹、同名去重、frontmatter / Wikilink / 全附件 / 侧车、ZIP UTF-8 + CRC）、桌面 FSA + OPFS 直写、桌面 ZIP 下载解包、Android 假原生桥直写与 ZIP、无脚本错误 |
 | `tests/tablet-ui.mjs` | 5 | 平板缩小状态音量折叠为喇叭按钮 + 竖直音量浮层（调音量 / 静音 / 点外与 Esc 收起 / M 快捷键）、1300×900 两行控制条、1696×1200 全宽横向音量条回归、打开已有 / 新生成笔记默认预览与切编辑 |
 | `tests/auto-classify.mjs` | 5 | 剧集编码识别与外部字幕匹配（S01E03 等 + `S2 08` 回归，不符合剔除）、归类与自归类纯函数、桌面端文件夹字幕过滤 + 归类标签 + 列表 / 笔记模式归类筛选 + 自归类开关 |
-| `tests/audio.mjs` | 8 | 原声模块纯函数、带音轨样本、原声循环、截取 + 自动纠错 + WAV、笔记播放 / 循环洗脑 |
+| `tests/audio.mjs` | 9 | 原声模块纯函数（含立体声 WAV 与音质字段）、带音轨样本、原声循环、标准 3× 加速截取 + 自动纠错 + WAV、笔记播放 / 循环洗脑、高音质 44.1/48kHz 立体声模式 |
 | `tests/native-sim.mjs` | 19 | 移动端 / 原生桥回归（假原生壳 + 真实 Chromium；含同文件夹全部字幕读取与切换、M18 原声旁路同步、M19 自归类到「测试剧集影视」子文件夹） |
 | `tests/embedded-subs.mjs` | 15 | 内封字幕解封器单元 + Chromium 端到端 |
 | `tests/pgs.mjs` | 12 | PGS 解码器单元 + 叠加显示 / 截帧合成 / 平板触控 |
 
-当前结果：**133 步全部通过**。单独运行可用 `npm run test:smoke`、`test:modes`、`test:profiles`、`test:lexicons`、`test:vocab`、`test:notes`、`test:calendar`、`test:tablet`、`test:classify`、`test:audio`、`test:mobile`、`test:embedded`、`test:pgs`。详见 [docs/TESTING.md](docs/TESTING.md)。
+当前结果：**139 步全部通过**。单独运行可用 `npm run test:smoke`、`test:modes`、`test:profiles`、`test:lexicons`、`test:vocab`、`test:notes`、`test:calendar`、`test:obsidian`、`test:tablet`、`test:classify`、`test:audio`、`test:mobile`、`test:embedded`、`test:pgs`。详见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 版本与文档
 
-- 当前版本：**v2.3.2**（`package.json`、`APP_VERSION`、Android `versionName '2.3.2'` / `versionCode 15`）
-- OpenCode Go 自有 User-Agent：`framelingo/2.3`（浏览器代理）与 `framelingo-android/2.3`（Android 原生桥）
-- APK：`release/FrameLingo-v2.3.2.apk`，7,050,989 字节，构建时间 2026-12-27 10:53:34，SHA-256 `25f7ed5744136ff47a7c5e9d0594aa51e44ef3ec6652a701d37b0275a91ec2e2`
+- 当前版本：**v2.4.0**（`package.json`、`APP_VERSION`、Android `versionName '2.4.0'` / `versionCode 16`）
+- OpenCode Go 自有 User-Agent：`framelingo/2.4`（浏览器代理）与 `framelingo-android/2.4`（Android 原生桥）
+- APK：`release/FrameLingo-v2.4.0.apk`，7,070,499 字节，构建时间 2026-12-27 18:38:19，SHA-256 `71f5d87ef21c291280b84ed24db91977b04831aa6c28d1978f871fa81f0f229f`
 - 更新日志：[docs/CHANGELOG.md](docs/CHANGELOG.md)（v1.0 → v2.2）
 - 架构与数据说明：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - 测试说明：[docs/TESTING.md](docs/TESTING.md)
@@ -349,13 +376,14 @@ npm test
 - 模型需要视觉（多模态）能力；模型偶尔不按 JSON 输出时回退原文展示。
 - 视频格式与编码取决于系统解码器：桌面取决于浏览器，Android 取决于系统 WebView / MediaCodec；推荐 MP4（H.264 / AAC）或 WebM。桌面 Chrome 通常无法解码 MKV 里的 H.264 / HEVC；内封字幕支持范围见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 - PGS 为位图字幕，不提供台词文字列表 / 搜索 / 偏移 / 朗读，但会直接叠加显示并合成进 AI 截图；VobSub / DVB 等其它图形字幕与 TTML / CEA-608 等暂不支持。
-- 原声截取需要视频有可解码音轨且环境支持 Web Audio / `MediaRecorder`；实时录制耗时约等于选区长度 + 1.8 秒余量；全静音或纯音乐选区会提示没有检测到人声；受 DRM 保护的音轨可能录不到；单条原声最长 30 秒，16kHz WAV 约 32KB / 秒，会保存在 IndexedDB 并使 JSON 备份相应增大。
+- 原声截取需要视频有可解码音轨且环境支持 Web Audio；标准音质以 3× 倍速抓取（选区前后含余量），高音质按原速抓取（保留 44.1/48kHz 立体声，体积约 176–192KB/秒）；全静音或纯音乐选区会提示没有检测到人声；受 DRM 保护的音轨可能录不到；单条原声最长 30 秒，会保存在 IndexedDB 并使 JSON 备份相应增大。
 - 原有 AI 解析结果与考级词卡上的小喇叭朗读按钮使用系统 `speechSynthesis`（是否支持取决于系统 TTS 引擎）；**角色原声截取、循环播放与「循环洗脑」完全不使用它**。
 - 应用没有后台播放、画中画或投屏；APK 为 debug 签名构建，正式分发请生成签名 release 包。
 - Android 文件夹选择受系统 `ACTION_OPEN_DOCUMENT_TREE` 限制，不能直接选内部存储根目录或 `Download` 根目录，请选择子文件夹；授权被回收或文件夹移动后需要重新选择。
 - 打开视频文件夹 / 扫描 Android 视频文件夹时，只收集**视频所在同一文件夹**的字幕，不跨目录混用；一个文件夹内有多个视频时，桌面先打开按路径排序的第一个（可回到首页选择其它视频或再次选择文件夹）；桌面对单个字幕限制 2MB，Android 每个文件夹最多读取 24 条、单条最多 384KB。
 - **学习日志**：日志按本地日期记录新建 / 回看 / 读音次数，生成笔记后首次自动打开的编辑会话不计回看与读音；旧笔记首次加载时按 `createdAt` 补登为当天新建，不会补记旧的回看或读音；清除浏览器 / 应用站点数据或更换 origin（端口）会同时清空日志；`fl.studyLog.v1` 目前不随 JSON 笔记备份导出，也不写入 Android 笔记文件夹。
 - **笔记成长计数**：浏览次数与读音次数只从「生成笔记后回看 / 回听」开始累计，生成后首次自动打开的编辑会话与解析前试听不计入；浏览次数只增不减（不会因查看时间、导出、同步而变化），删除笔记时其计数与段位一并移除；段位仅由浏览次数决定（0–4 普通 / 5–14 青铜 / 15–29 白银 / 30–49 黄金 / 50+ 非凡），旧版笔记和旧备份默认 0 次浏览与未归类；成就按当前笔记与各段位（青铜 / 白银 / 黄金 / 非凡）笔记的现有数量实时计算，另有每篇笔记 +1 的无限笔记分。
+- **Obsidian 导入**：桌面直写依赖 Chromium File System Access（不支持时可用 ZIP 导入包）；当前为全量覆盖式导入（同路径覆盖，改名后的旧文件可能残留；不做增量 manifest / 冲突跳过 / 自动删除）；Android ZIP 导出保存在已选 Obsidian 文件夹根目录；`结构化数据.json` 保留原始 strokes / analysis / comments，但在 Obsidian 中圈画只显示为批注图上的像素，不能像帧语里那样重新编辑笔画。
 - **剧集编码匹配 / 自动归类**：剧集编码仅作用于外部字幕（内封字幕轨不检测），无编码视频不筛选；单文件选择 / 拖入拿不到视频文件夹名时归类为未归类；桌面版自归类开关只保存偏好，实际「〈归类〉影视」子文件夹写入发生在 Android 笔记文件夹同步；个别 SAF 提供方不支持创建子目录时退回笔记文件夹根目录。
 
 ## 许可

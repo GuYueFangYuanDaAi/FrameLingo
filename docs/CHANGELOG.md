@@ -1,6 +1,14 @@
 # 更新日志
 
-本项目遵循按版本号递增的迭代记录。当前版本 **v2.3.2**。
+本项目遵循按版本号递增的迭代记录。当前版本 **v2.4.0**。
+
+## v2.4.0（2026-12-27）— Obsidian 一键导入 + 原声加速与高音质
+
+- **Obsidian 一键导入（方法 1 直写 + 方法 2 ZIP）**：新增 `public/js/obsidian-export.js`（纯导出计划 / Markdown / 侧车 / store ZIP）与 `public/js/obsidian-sync.js`（FSA 目录句柄持久化与写入、Android 原生写入、ZIP），及 `#modal-obsidian`（入口：笔记列表 `#btn-notes-obsidian`、笔记模式顶部 `#nv-obsidian-btn`）。目标文件夹根目录直接平行放 `<归类>影视/`（未归类 → `未归类/`），每篇 `<标题>.md` + `<标题>.assets/`（批注图、原图、原声 WAV、`结构化数据.json`）+ 根 `.framelingo-export.json`；YAML frontmatter + `![[...]]` + `> [!info] 来源` + `## 原声` + `## 我的批注`，不再内嵌 base64。桌面 `showDirectoryPicker` 句柄存 IndexedDB `obsidian.dir.v1`，Android 新增 SAF `REQ_OBSIDIAN` 与 `LibraryStore.writeObsidianFile` 递归建目录覆盖写入；ZIP 桌面下载 / Android 写入已选文件夹。
+- **原声截取加速**：`audio-clip.js` 改用 `createScriptProcessor(2048, 2, 2)` 直接抓 PCM，移除 MediaRecorder + decodeAudioData；标准音质以 3× 倍速（`preservesPitch=false`）抓取后按 `ctx.sampleRate/3` 还原并重采样到 16kHz 单声道；新增 `AUDIO_CAPTURE_LATENCY=0.16` 管线延迟补偿并多录尾巴。
+- **原声音质模式**：`fl.audioPrefs.v1` 新增 `quality`（`standard` / `high`），设置 `#audio-pref-quality`；高音质 1× 原速保留采样率（44.1/48kHz）与立体声 16-bit PCM WAV；`encodeWavPcm16Multi`、`sanitizeAudioClip` 的 `quality / sampleRate / channels`、结果区 / 原声条 / 提示文案同步更新。
+- **测试**：新增 `tests/obsidian-sync.mjs`（5 步：O1 纯模块 / 计划 / ZIP；O2 桌面 FSA + OPFS 直写；O3 桌面 ZIP 下载；O4 Android 假原生桥；O5 无错误）；`tests/audio.mjs` 增至 9 步（A1 立体声 WAV 与音质字段、A4 标准 3× 加速与耗时断言、A8 高音质模式并恢复标准、A9 原导出 / 导入）；`npm test` 共 **14 套 139 步全部通过**。截图 `v240-obsidian-modal.png`、`v240-obsidian-imported.png`、`v240-obsidian-native-notes-mode.png`、`audio-04-quality-pref.png`、`audio-05-high-quality-result.png`。
+- **版本 / APK**：`2.4.0` / `versionCode 16`；UA 更新为 `framelingo/2.4`、`framelingo-android/2.4`；APK 7,070,499 字节，构建时间 2026-12-27 18:38:19，SHA-256 `71f5d87ef21c291280b84ed24db91977b04831aa6c28d1978f871fa81f0f229f`；`public/` 30 个文件经 `syncWebAssets` 同步并逐文件一致。
 
 ## v2.3.2（2026-12-27）— 笔记模式顶部新增学习日历入口
 

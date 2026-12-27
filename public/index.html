@@ -379,6 +379,9 @@
             <button id="btn-notes-import" class="tool-icon-btn" type="button" title="导入笔记备份 (JSON)" aria-label="导入笔记备份">
               <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></svg>
             </button>
+            <button id="btn-notes-obsidian" class="tool-icon-btn" type="button" title="导入 Obsidian" aria-label="导入 Obsidian">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l5.8 4.4-1.8 9.3L12 21l-4-4.3-1.8-9.3L12 3z"/><path d="M6.2 7.4h11.6M12 3v18M8 21l4-8.6 4 8.6"/></svg>
+            </button>
             <button id="btn-notes-calendar" class="tool-icon-btn" type="button" title="学习日历" aria-label="打开学习日历">
               <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 9.5h17M8 3.5V6M16 3.5V6"/><path d="M8 13h2M11 13h2M14 13h2M8 16.5h2M11 16.5h2"/></svg>
             </button>
@@ -470,10 +473,16 @@
           <span id="nv-summary" class="nv-summary" role="status" aria-live="polite">共 0 篇 · 普通 0 · 青铜 0 · 白银 0 · 黄金 0 · 非凡 0</span>
         </div>
       </div>
-      <button id="nv-calendar-btn" class="nv-cal-btn" type="button" title="学习日历" aria-label="打开学习日历">
-        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 9.5h17M8 3.5V6M16 3.5V6"/><path d="M8 13h2M11 13h2M14 13h2M8 16.5h2M11 16.5h2"/></svg>
-        <span class="nv-cal-label">学习日历</span>
-      </button>
+      <div class="nv-quick">
+        <button id="nv-obsidian-btn" class="nv-cal-btn" type="button" title="导入 Obsidian" aria-label="导入 Obsidian">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l5.8 4.4-1.8 9.3L12 21l-4-4.3-1.8-9.3L12 3z"/><path d="M6.2 7.4h11.6M12 3v18M8 21l4-8.6 4 8.6"/></svg>
+          <span class="nv-cal-label">Obsidian</span>
+        </button>
+        <button id="nv-calendar-btn" class="nv-cal-btn" type="button" title="学习日历" aria-label="打开学习日历">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 9.5h17M8 3.5V6M16 3.5V6"/><path d="M8 13h2M11 13h2M14 13h2M8 16.5h2M11 16.5h2"/></svg>
+          <span class="nv-cal-label">学习日历</span>
+        </button>
+      </div>
       <div class="nv-controls">
         <label class="nv-control" title="自定义每行显示几个笔记，方便快速浏览">
           <span>每行</span>
@@ -624,6 +633,16 @@
             <span>按音量收紧首尾静音并补回尾音，可手动调整选区</span>
           </div>
           <button id="audio-pref-autotrim" class="lex-switch" type="button" role="switch" aria-checked="true" aria-label="原声自动纠错"><i></i></button>
+        </div>
+        <div class="audio-pref-row audio-pref-quality">
+          <div class="audio-pref-text">
+            <b>原声音质</b>
+            <span>标准 16kHz 单声道省空间、抓取更快；高音质保留原采样率与立体声，体积更大</span>
+          </div>
+          <select id="audio-pref-quality" class="audio-quality-select" aria-label="原声音质">
+            <option value="standard">标准</option>
+            <option value="high">高音质</option>
+          </select>
         </div>
       </div>
       <div class="audio-prefs" id="classify-prefs">
@@ -978,6 +997,42 @@
           </section>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 导入 Obsidian ================= -->
+<div id="modal-obsidian" class="modal obsidian-modal hidden" role="dialog" aria-modal="true" aria-labelledby="obsidian-title">
+  <div class="sheet obsidian-sheet">
+    <header class="sheet-head">
+      <div>
+        <h2 id="obsidian-title">导入 Obsidian</h2>
+        <p>按视频归类文件夹平行导入，完整保留 Markdown、批注图、原图与原声。</p>
+      </div>
+      <button class="icon-close" type="button" data-close="obsidian" aria-label="关闭 Obsidian 导入"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="sheet-body obsidian-body">
+      <section class="obs-card">
+        <div class="obs-target">
+          <span class="obs-target-ic" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M3.5 7A1.5 1.5 0 015 5.5h4.2l2 2.2H19a1.5 1.5 0 011.5 1.5V18a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 18V7z"/></svg></span>
+          <div class="obs-target-text">
+            <span class="obs-label">目标文件夹</span>
+            <b id="obs-target-name">尚未选择</b>
+            <small id="obs-target-hint">选择 Obsidian 库里的目标文件夹；各个〈归类〉影视文件夹会直接平行放在它下面。</small>
+          </div>
+          <button id="obs-pick-folder" class="btn btn-ghost sm" type="button">选择文件夹</button>
+        </div>
+      </section>
+      <section class="obs-card">
+        <span class="obs-label">导入方式</span>
+        <div class="obs-actions">
+          <button id="obs-import-btn" class="btn btn-primary" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7.5 11.5L12 16l4.5-4.5"/><path d="M4 16v2.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V16"/></svg><span>一键导入 Obsidian</span></button>
+          <button id="obs-zip-btn" class="btn btn-ghost" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12A1.5 1.5 0 0119.5 5v14A1.5 1.5 0 0118 20.5H6A1.5 1.5 0 014.5 19V5A1.5 1.5 0 016 3.5z"/><path d="M10 3.5v3M14 3.5v3M10 6.5v3M14 6.5v3M10 9.5v3M14 9.5v3M12 13v4"/></svg><span>导出 ZIP 导入包</span></button>
+        </div>
+        <p class="obs-hint">目录结构：<code>&lt;归类&gt;影视/</code>（未归类 → <code>未归类/</code>）平行排列；每篇笔记含 <code>.md</code>、<code>.assets/</code>（批注图、原图、原声 WAV 与结构化数据 JSON）。</p>
+      </section>
+      <div id="obs-progress" class="obs-progress hidden" role="status" aria-live="polite"></div>
+      <div id="obs-result" class="obs-result hidden" role="status" aria-live="polite"></div>
     </div>
   </div>
 </div>

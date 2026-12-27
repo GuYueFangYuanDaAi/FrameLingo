@@ -44,12 +44,14 @@
 | `public/js/note-category.js` | 自动归类纯数据：归类标签规整、`<归类>影视` 子文件夹名、`fl.classifyPrefs.v1`、归类列表与筛选 |
 | `public/js/study-log.js` | 学习日志纯数据：`fl.studyLog.v1` 规整、旧笔记按 `createdAt` 补登、新建 / 回看 / 读音事件、周一起始 42 格月历、周 / 月范围、日 / 周 / 月五档评价、当天记录 / 回看笔记查询 |
 | `public/js/study-calendar.js` | 学习日历弹窗控制器：月历切换与方向键选日、当日 / 本周 / 本月评价卡、当天记录与回看列表、点击笔记打开编辑器、关闭与聚焦管理 |
-| `public/js/audio-clip.js` | 角色原声：偏好、选区规整、25ms RMS 能量包络、有声段检测、自动纠错、混单声道、重采样、8ms 淡入淡出、16-bit PCM WAV 编码 / 读取、波形条、`sanitizeAudioClip(s)`；浏览器端 `captureVideoAudio`（Web Audio + MediaRecorder 实时截取） |
+| `public/js/obsidian-export.js` | Obsidian 导出纯逻辑：`buildObsidianPlan`（按归类平行文件夹、同名去重、清理非法字符）、YAML frontmatter + Wikilink Markdown、批注图 / 原图 / 原声 / `结构化数据.json` 侧车、根 `.framelingo-export.json`、纯 JS store ZIP（UTF-8 / CRC32 / 目录项） |
+| `public/js/obsidian-sync.js` | Obsidian 写入适配：桌面 `showDirectoryPicker` 句柄持久化（IndexedDB `kv` `obsidian.dir.v1`）与递归写入、Android 原生逐文件写入、ZIP 生成 / 下载 / 原生保存 |
+| `public/js/audio-clip.js` | 角色原声：偏好（含 `quality`）、选区规整、25ms RMS 能量包络、有声段检测、自动纠错、重采样、8ms 淡入淡出、单 / 多声道 16-bit PCM WAV 编码 / 读取、波形条、`sanitizeAudioClip(s)`（含 `quality / sampleRate / channels`）；浏览器端 `captureVideoAudio`（`ScriptProcessor` 直接抓 PCM；标准 3× 加速，高音质原速立体声） |
 | `public/js/notes.js` | 笔记列表 / 编辑器（默认先呈现预览模式，可切编辑）、Canvas 画面批注、文字批注、Markdown 预览与导出、JSON 备份导出 / 导入、原声片段播放 / 循环洗脑 / 卡片快捷播放、Android 笔记文件夹同步（含原声旁路 WAV）、浏览 / 读音计数与学习事件上报（`created` / `reviewed` / `listens`） |
 | `public/js/player.js` | 自定义控制条、逐帧、截图（可叠加 PGS）、字幕叠加、全屏 / 原生沉浸、进度拖动、倍速、音量偏好与紧凑音量浮层（容器 771–900px 单喇叭 + 竖直滑条，`ResizeObserver` 跨断点同步）、音量记忆 |
 | `public/js/embedded-subs.js` | 内封字幕解封器：MKV / WebM（EBML）与 MP4 / MOV（ISO BMFF）字幕轨探测与抽取，支持文本轨（SRT / ASS / WebVTT / mov_text）与 PGS 图形轨、zlib / header-stripping 解压、一次扫描多轨缓存 |
 | `public/js/pgs.js`、`pgs-overlay.js` | PGS 图形字幕解码器（段解析、RLE、YCrCb 调色板、状态机、RGBA 合成）与画布叠加层（对齐视频显示区域、按需解码、`drawInto` 供 AI 截帧合成） |
-| `public/js/bridge.js` | Android 原生桥封装：回环回调注册、安全区注入、原生 HTTP、读取视频文件夹全部字幕、写盘、笔记 Markdown / 原声 WAV 同步、沉浸与浅色系统栏 |
+| `public/js/bridge.js` | Android 原生桥封装：回环回调注册、安全区注入、原生 HTTP、读取视频文件夹全部字幕、写盘、笔记 Markdown / 原声 WAV 同步、Obsidian 目录选择 `chooseObsidianFolder` / `writeObsidianFile`、沉浸与浅色系统栏 |
 | `public/js/subtitles.js` | SRT / VTT 解析、当前 cue 查找、偏移计算 |
 | `public/js/db.js` | IndexedDB `framelingo-db`（版本 2）：`notes`、`kv`、`lexicons`；自动从 v1 升级并保留旧数据 |
 | `public/js/util.js` | 图标、toast、确认框、下载、文本转义、时间格式化、原生写盘回退、Markdown 渲染辅助 |
@@ -65,7 +67,7 @@
 | `fl.prefs.v1` | 全局偏好：`lang` / `mode` / `tokenMode` / `extraPrompt` |
 | `fl.settings.v1` | 当前档案 + 全局偏好的合并结果（兼容旧版与迁移来源） |
 | `fl.lexiconPrefs.v1` | `{ builtinEnabled }`（是否启用内置词表） |
-| `fl.audioPrefs.v1` | `{ autoSaveToNotes, autoTrim }`（原声自动保存 / 自动纠错） |
+| `fl.audioPrefs.v1` | `{ autoSaveToNotes, autoTrim, quality }`（原声自动保存 / 自动纠错 / 音质 `standard`（默认）或 `high`；旧偏好自动补默认） |
 | `fl.notesView.v1` | `{ cols, tierMin, tierMax, category }`（笔记模式每行 1–6 篇、段位范围 0–4、归类筛选：空串 / 归类名 / `__none__` 未归类） |
 | `fl.classifyPrefs.v1` | `{ autoFolder }`（自归类：开启后 Android 笔记文件夹同步按 `<视频文件夹名>影视` 建子文件夹；默认关闭） |
 | `fl.studyLog.v1` | `{ version: 1, days: { 'YYYY-MM-DD': { created, reviewed, listens, createdIds, reviewedIds } } }`（学习日志：按本地日期记录新建 / 回看 / 读音；旧笔记加载时按 `createdAt` 补登） |
@@ -79,15 +81,15 @@
   - `id, title, content, tags[], time, videoKey, videoName, analysis, createdAt, updatedAt`
   - `baseImage`（原始截图 data URL）、`annotatedImage`（合成批注后的截图）
   - `strokes[]`、`comments[]`
-  - `audioClips[]`：`{ id, text, start, end, duration, mime: 'audio/wav', dataUrl, source: 'cue' | 'manual', createdAt }`（最多 6 段，单段 data URL ≤ 12MB，时长 ≤ 30 秒）
+  - `audioClips[]`：`{ id, text, start, end, duration, mime: 'audio/wav', dataUrl, source: 'cue' | 'manual', createdAt, quality: 'standard' | 'high', sampleRate, channels }`（最多 6 段，单段 data URL ≤ 12MB，时长 ≤ 30 秒；旧片段默认 standard / 16000 / 1）
   - `viewCount` / `listenCount`：生成后回看 / 回听次数（首次自动打开的编辑会话不计）；段位由 `viewCount` 实时推导，不单独落盘
   - `category`：归类标签 = 视频所在文件夹的直接父目录名（旧笔记 / 无目录信息为空；随 JSON 导出 / 导入，Markdown 元信息带 `归类：`）
-- `kv`：其他键值数据。
+- `kv`：其他键值数据；其中 `obsidian.dir.v1` 保存桌面端已选 Obsidian 目标文件夹的 File System Access 目录句柄。
 - `lexicons`（keyPath `id`）：自定义词库 `{ id, name, language, modes[], entries[], count, createdAt, updatedAt }`，每个词条统一规整为 `{ w, r, m, pos, level }`。
 
 ### Android 原生端（`SharedPreferences` `fl_library`）
 
-- 视频 / 笔记 SAF 文件夹授权 Uri 与名称、视频扫描缓存（id、name、size、mime、modified、subName 等）。
+- 视频 / 笔记 / Obsidian SAF 文件夹授权 Uri 与名称（`obsidian_tree` / `obsidian_name`）、视频扫描缓存（id、name、size、mime、modified、subName 等）。
 - 笔记同步映射：`noteId → 文档 Uri`；原声旁路映射：`<noteId>#aN → 文档 Uri`。
 - 通过 `ContentResolver.openOutputStream` 真正写入字节：Markdown 为 UTF-8 文本；`syncNoteAudio` 对 base64 解码后写入 WAV 字节，改名时先 `DocumentsContract.renameDocument` 复用 / 重命名原文件，删除笔记时清理 `id` 与全部 `id#…` 映射及文件。
 
@@ -102,7 +104,7 @@
 4. **传输**：
    - 浏览器：`POST /api/analyze`（本机 `server.mjs`）→ 转发到当前档案配置的模型 Base URL。
    - Android：`window.FrameLingoNative.httpRequest(id, url, method, headersJson, body, timeoutMs)` → 原生 `HttpURLConnection` 直接请求，回调 `__frameLingoNativeResolve / Reject`。
-   - 厂商协议：OpenAI 兼容 / DeepSeek / OpenCode Go 走 Chat Completions；Anthropic 走 Messages；Gemini 走 `generateContent`。DeepSeek 附带 `thinking: { type: "disabled" }`；OpenCode Go 附带 `x-opencode-session`、`user-agent: framelingo/2.3`（浏览器代理）或 `framelingo-android/2.3`（原生桥），Hy4 / Hy4-flash 附带 `reasoning_effort: "none"` 与 `max_tokens`（测试 32 / 通用 2600 / 考级 3600）。
+   - 厂商协议：OpenAI 兼容 / DeepSeek / OpenCode Go 走 Chat Completions；Anthropic 走 Messages；Gemini 走 `generateContent`。DeepSeek 附带 `thinking: { type: "disabled" }`；OpenCode Go 附带 `x-opencode-session`、`user-agent: framelingo/2.4`（浏览器代理）或 `framelingo-android/2.4`（原生桥），Hy4 / Hy4-flash 附带 `reasoning_effort: "none"` 与 `max_tokens`（测试 32 / 通用 2600 / 考级 3600）。
 5. **结果规整**：`normalizeAnalysis` 宽松解析 JSON / 代码块 / 原文回退，输出场景、台词逐句（原文、读音、译文、语感）、生词、语法、文化、记忆句、`language` / `languageCode` / `vocabulary` 等。
 6. **缓存**：同帧同模式同模型档案 / 偏好（含词库签名 `lexSig`、内置开关、模型档案签名）时，竖屏 Dock 解析球不会重复请求。切换模型档案不会打断进行中的请求。
 
@@ -111,15 +113,22 @@
 ```text
 video (HTMLVideoElement)
   └─ MediaElementAudioSourceNode ─► monitorGain(1 正常 / 0 截取时静音监听) ─► AudioContext.destination
-         └─ (截取时) connect ─► MediaStreamAudioDestinationNode ─► MediaRecorder(audio/webm;codecs=opus)
+         └─ (截取时) connect ─► ScriptProcessorNode(2048, 2, 2) ─► 静音增益 ─► destination
+                               （onaudioprocess 直接收集左右声道 PCM Float32 样本）
 
 截取时：video.muted=false; video.volume=1（元素音量在 MediaElementSource 之前生效）
-        seek 到 start - 0.9s → 录制 → 到 end + 0.9s 停 → 恢复音量 / 位置 / 播放状态
-解码：decodeAudioData → mixToMono
+        标准音质：playbackRate=3、preservesPitch=false（不支持则退回 1×）
+        高音质：playbackRate=1 原速
+        seek 到 start - 0.9s → 播放抓取 → 到 end + 0.9s + AUDIO_CAPTURE_LATENCY(0.16s) 停
+        → 恢复倍速 / 音高 / 音量 / 位置 / 播放状态
+还原：标准音质按有效采样率 ctx.sampleRate / 倍速 映射时间轴并 resample 到 16kHz 单声道
+      高音质保留 ctx.sampleRate（通常 44.1 / 48kHz）与双声道
 纠错（autoTrim）：25ms RMS 包络 → detectVoiceRuns（阈值 = max(峰值×0.12, 0.005)，合并 <420ms 停顿，丢弃 <90ms 段）
         → chooseVoiceSpan（容差 0.4s，前后气口 0.08 / 0.10s，可向真实发声扩展；无命中报错）
-输出：切片 → 重采样 16kHz → 8ms 淡入淡出 → 16-bit PCM WAV → data:audio/wav;base64,…
+输出：切片 → 8ms 淡入淡出 → 16-bit PCM WAV（标准约 32KB/s / 高音质约 176–192KB/s）→ data:audio/wav;base64,…
 ```
+
+- 延迟补偿：`AUDIO_CAPTURE_LATENCY = 0.16` 用于抵消 Web Audio / MediaElementSource 输出管线延迟，抓取时多录尾段再在时间轴换算中扣除，保证自动纠错能取回真实尾音且片段起止时间准确。
 
 - 默认选区：有字幕 cue → `[cue.start - 0.1, cue.end + 0.2]`；无字幕 → `[t - 3.3, t + 3.3]`；收进视频范围且不超过 30 秒。
 - 选区面板：以打开时播放位置为锚点，窗口 `[max(0, anchor-30), min(duration, anchor+30)]`；滑条至少保留 0.3 秒、最长 30 秒；结果区展示 44 根归一化波形条。
@@ -140,7 +149,8 @@ video (HTMLVideoElement)
 | 方法 | 说明 |
 | --- | --- |
 | `getLibrary()` | 返回视频库 / 文件夹授权 JSON |
-| `chooseVideoFolder()` / `chooseNotesFolder()` / `rescanFolder()` | SAF 文件夹选择与重新扫描 |
+| `chooseVideoFolder()` / `chooseNotesFolder()` / `chooseObsidianFolder()` / `rescanFolder()` | SAF 文件夹选择（`REQ_OBSIDIAN=1004`）与重新扫描 |
+| `writeObsidianFile(relativePath, mime, base64)` | 按相对路径在已选 Obsidian 文件夹递归建目录并覆盖写入文件 |
 | `finishApp()` | 首页返回键再次按下时退出 |
 | `setImmersive(on)` / `setLightBars(on)` | 沉浸模式 / 系统栏深浅色 |
 | `saveTextFile(filename, mime, text)` | 导出单篇 Markdown / JSON 到笔记文件夹 |
@@ -150,7 +160,7 @@ video (HTMLVideoElement)
 | `getVideoSubtitles(id)` | 读取该视频同文件夹全部字幕 `{ ok, subs:[{name,text}] }`（每份 ≤384KB；JS 侧再按剧集编码过滤） |
 | `httpRequest(id, url, method, headersJson, body, timeoutMs)` / `cancelHttp(id)` | 原生网络请求与取消 |
 
-回调：`__frameLingoNativeReady`、`__frameLingoOnLibraryScanning`、`__frameLingoOnVideoFolderPicked`、`__frameLingoOnNotesFolderPicked`、`__frameLingoNativeResolve / Reject`、`__frameLingoSetInsets` 等。
+回调：`__frameLingoNativeReady`、`__frameLingoOnLibraryScanning`、`__frameLingoOnVideoFolderPicked`、`__frameLingoOnNotesFolderPicked`、`__frameLingoOnObsidianFolderPicked`（结果同时经 `__frameLingoNativeLibrary` 同步 `hasObsidianFolder / obsidianFolderName / obsidianPermissionLost`）、`__frameLingoNativeResolve / Reject`、`__frameLingoSetInsets` 等。
 
 ## 8. 笔记模式（快速浏览 / 段位 / 成就）
 
@@ -186,6 +196,17 @@ video (HTMLVideoElement)
 - `#notes-screen > .nv-head` 现有三个直接子项：`.nv-title`、`#nv-calendar-btn.nv-cal-btn`、`.nv-controls`。`.nv-head` 仍为 `display:flex; flex-wrap:wrap; justify-content:space-between`；`.nv-cal-btn { margin-left:auto; flex:none }` 使桌面单行时按钮贴近右侧控制条左侧并落在顶部中部（1440px 下按钮约 650–746px，接近视口中心 720px），空间不足时控制条自动换行、日历按钮随第一行右对齐；≤480px 隐藏 `.nv-cal-label`、按钮宽 36px。
 - 事件：`app.js` 绑定 `#nv-calendar-btn` → `openStudyCalendar()`（与笔记栏 `#btn-notes-calendar` 同一函数、同一 `#modal-calendar`）。`handleNativeBack()` 与 `onGlobalKeydown()` 中日历关闭分支在 `state.appMode === 'notes'` 退出判断之前，因此关闭日历不会离开笔记模式；日历内点击笔记走 `StudyCalendar.onOpenNote` → `notes.openEditor(id)`，关闭编辑器回到笔记模式。
 - 视觉：高 38px 深色描边胶囊（`--line` / 白色 4.5% 底），图标 16px，悬停杏橙柔光；≤700px 高 34px。
+
+## 8.9 Obsidian 一键导入（v2.4）
+
+- **纯导出计划**：`obsidian-export.js` 的 `buildObsidianPlan(notes, { exportedAt })` 返回内存文件列表。目标目录根直接平行放 `<归类>影视/`（`categoryFolderName(category)`；未归类 `未归类/`），不额外套 `FrameLingo/`。每篇笔记输出 `<标题>.md` 与 `<标题>.assets/`：`<标题> - 批注.<ext>`、`<标题> - 原图.<ext>`、`<标题> - 原声N.<ext>`、`结构化数据.json`；根目录 `.framelingo-export.json` 为清单。同名笔记追加短 id（`标题 (ab12cd)`），文件名非法字符清理。
+- **Markdown**：YAML frontmatter 写 `title / tags / category / video / time / timeSeconds / tier / views / listens / noteId / source / created / updated`；正文依次为 `![[批注图]]`、`> [!info] 来源` callout（视频、归类、时间、`[[原图]]`）、原 AI 讲解 Markdown、`## 原声`（`![[...wav]]` + 台词）、`## 我的批注`；不内嵌 base64。
+- **侧车数据**：`结构化数据.json` 保留 `strokes`、`analysis`、`comments` 与全部元数据、附件映射，去掉二进制 data URL；批注图 / 原图 / 原声按原字节写出（WAV 从 data URL 解码）。
+- **ZIP**：`buildZipStore` 纯 JS 实现 store（不压缩）ZIP：UTF-8 文件名标志、CRC32、显式目录项；ZIP 解压后与方法 1 目录结构一致。
+- **桌面写入**：`obsidian-sync.js` 通过 `showDirectoryPicker({ id:'framelingo-obsidian', mode:'readwrite' })` 让用户选目录，目录句柄写入 IndexedDB `kv` `obsidian.dir.v1`；`queryPermission / requestPermission` 处理授权；`writePlanToFs` 递归 `getDirectoryHandle(..., { create:true })` 建目录并用 `createWritable()` 写每个文件；ZIP 通过 Blob 下载。
+- **Android 写入**：`MainActivity` 新增 `REQ_OBSIDIAN = 1004`，`ACTION_OPEN_DOCUMENT_TREE` 选择目录并持久授权，回调 `library.setObsidianTree(uri)` → `__frameLingoOnObsidianFolderPicked`；`LibraryStore.writeObsidianFile(relativePath, mime, base64)` 按 `/` 拆分、`ensureChildFolder` 递归建多级目录、同名覆盖写，拒绝 `..` 与非法路径段（`cleanObsidianSegment`）；ZIP 经 `writeObsidianFile` 写到已选文件夹根目录。
+- **界面**：`#modal-obsidian`；入口 `#btn-notes-obsidian`（笔记列表工具条）与 `#nv-obsidian-btn`（笔记模式顶部 `.nv-quick`，与 `#nv-calendar-btn` 并排）。显示目标文件夹、进度 `#obs-progress`、结果 `#obs-result`；`isAnyModalOpen` 与返回键 / Esc / 遮罩只关模态框。`window.__frameLingo.obsidian` 暴露测试钩子。
+- **边界**：全量覆盖导入（同路径覆盖，不做 manifest 增量、冲突跳过或旧文件删除）；无头 Chromium 将 OPFS 句柄存入 IndexedDB 后刷新会崩溃，自动化测试不覆盖刷新持久化。
 
 ## 9. 隐私与安全
 

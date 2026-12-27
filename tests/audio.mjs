@@ -164,9 +164,11 @@ async function main() {
   try {
     // ============================================================
     await step('A1 原声模块纯函数：偏好 / 选区 / 包络与有声段 / 自动纠错 / 重采样 / WAV / 波形 / 片段规整', async () => {
-      assert.deepEqual(AC.normalizeAudioPrefs(null), { autoSaveToNotes: true, autoTrim: true });
-      assert.deepEqual(AC.normalizeAudioPrefs({ autoSaveToNotes: false, autoTrim: false }), { autoSaveToNotes: false, autoTrim: false });
-      assert.deepEqual(AC.normalizeAudioPrefs({ autoSaveToNotes: 0, autoTrim: 'x' }), { autoSaveToNotes: true, autoTrim: true });
+      assert.deepEqual(AC.normalizeAudioPrefs(null), { autoSaveToNotes: true, autoTrim: true, quality: 'standard' });
+      assert.deepEqual(AC.normalizeAudioPrefs({ autoSaveToNotes: false, autoTrim: false, quality: 'high' }), { autoSaveToNotes: false, autoTrim: false, quality: 'high' });
+      assert.deepEqual(AC.normalizeAudioPrefs({ autoSaveToNotes: 0, autoTrim: 'x', quality: 'weird' }), { autoSaveToNotes: true, autoTrim: true, quality: 'standard' });
+      assert.equal(AC.normalizeAudioQuality('high'), 'high');
+      assert.equal(AC.normalizeAudioQuality('lossless'), 'standard');
 
       assert.equal(AC.AUDIO_DEFAULT_PAD, 3.3);
       assert.equal(AC.AUDIO_WINDOW_SEC, 30);
@@ -223,6 +225,14 @@ async function main() {
         { channels: info.channels, sampleRate: info.sampleRate, bits: info.bits, dataSize: info.dataSize, frames: info.frames },
         { channels: 1, sampleRate: 16000, bits: 16, dataSize: 10, frames: 5 },
       );
+      // 高音质：立体声 48kHz 16-bit PCM WAV（交错双声道）
+      const wavStereo = AC.encodeWavPcm16Multi([new Float32Array([0, 0.5, -0.5, 1]), new Float32Array([0.25, -0.25, 0.75, -1])], 48000);
+      assert.equal(wavStereo.byteLength, 44 + 4 * 2 * 2);
+      const stereoInfo = AC.readWavInfo(new Uint8Array(wavStereo));
+      assert.deepEqual(
+        { channels: stereoInfo.channels, sampleRate: stereoInfo.sampleRate, bits: stereoInfo.bits, dataSize: stereoInfo.dataSize, frames: stereoInfo.frames },
+        { channels: 2, sampleRate: 48000, bits: 16, dataSize: 16, frames: 4 },
+      );
       const b64 = AC.bytesToBase64(new Uint8Array(wav));
       const dataUrl = `data:audio/wav;base64,${b64}`;
       const clip = AC.sanitizeAudioClip({
@@ -231,10 +241,14 @@ async function main() {
       });
       assert.ok(clip, '合法 WAV 片段应被接受');
       assert.deepEqual(
-        { id: clip.id, text: clip.text, start: clip.start, end: clip.end, duration: clip.duration, mime: clip.mime, source: clip.source, createdAt: clip.createdAt, hasExtra: 'extra' in clip },
-        { id: 'clip_unit', text: 'hello world', start: 1.235, end: 3.457, duration: 2.222, mime: 'audio/wav', source: 'cue', createdAt: 123, hasExtra: false },
+        { id: clip.id, text: clip.text, start: clip.start, end: clip.end, duration: clip.duration, mime: clip.mime, source: clip.source, createdAt: clip.createdAt, hasExtra: 'extra' in clip, quality: clip.quality, sampleRate: clip.sampleRate, channels: clip.channels },
+        { id: 'clip_unit', text: 'hello world', start: 1.235, end: 3.457, duration: 2.222, mime: 'audio/wav', source: 'cue', createdAt: 123, hasExtra: false, quality: 'standard', sampleRate: 16000, channels: 1 },
       );
       assert.equal(clip.dataUrl, dataUrl);
+      const highClip = AC.sanitizeAudioClip({ id: 'clip_hi', dataUrl, duration: 2, quality: 'high', sampleRate: 48000, channels: 2 });
+      assert.deepEqual({ quality: highClip.quality, sampleRate: highClip.sampleRate, channels: highClip.channels }, { quality: 'high', sampleRate: 48000, channels: 2 });
+      const badMeta = AC.sanitizeAudioClip({ id: 'clip_bad_meta', dataUrl, duration: 1, quality: 'high', sampleRate: 1, channels: 9 });
+      assert.deepEqual({ sampleRate: badMeta.sampleRate, channels: badMeta.channels }, { sampleRate: 48000, channels: 2 });
       assert.equal(AC.sanitizeAudioClip({ dataUrl: 'javascript:alert(1)', duration: 1 }), null);
       assert.equal(AC.sanitizeAudioClip({ dataUrl: 'data:audio/wav;base64,AAAA' }), null, '没有有效时长 / 长度过短的小片段不接受');
       assert.equal(AC.sanitizeAudioClip({ dataUrl: `data:audio/wav;base64,${'A'.repeat(100)}`, duration: 1 }).mime, 'audio/wav');
@@ -383,19 +397,26 @@ async function main() {
       await waitFn(() => { const s = window.__frameLingo.getAudioState(); return !s.panel.previewing && s.loop === null; }, 3000, 'preview stopped');
       assert.equal(await page.locator('#audio-preview').innerText().then((t) => /试听选区/.test(t)), true);
 
-      // 截取原声：实时录制期间进度条可见，自动收紧并修正过早结束的字幕
+      // 截取原声：3× 倍速抓取 PCM（显著快于原速），自动收紧并修正过早结束的字幕
+      const capT0 = Date.now();
       await page.click('#audio-capture');
       await waitFn(() => window.__frameLingo.getAudioState().panel.capturing === true, 3000, 'capturing started');
       assert.equal(await page.locator('#audio-capture').isDisabled(), true, '截取中按钮应禁用');
       await page.locator('#audio-progress:not(.hidden)').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
       const prog = await page.locator('#audio-progress').innerText().catch(() => '');
       assert.match(prog, /正在截取原声/);
-      assert.match(prog, /实时录制中/);
+      assert.match(prog, /加速抓取中/);
       await waitFn(() => { const s = window.__frameLingo.getAudioState(); return !s.panel.capturing && s.panel.clip; }, 15000, 'capture finished');
+      const capWall = Date.now() - capT0;
+      assert.ok(capWall < 3000, `标准音质 3× 加速后应明显快于原速（选区前后含余量约 3.1 秒），实际 ${capWall}ms`);
       a = await audioState();
       const clip = a.clip;
       assert.ok(clip, '截取后应保存当前帧原声');
       assert.equal(clip.mime, 'audio/wav');
+      assert.equal(clip.quality, 'standard');
+      assert.equal(clip.sampleRate, 16000);
+      assert.equal(clip.channels, 1);
+      assert.equal(clip.captureSpeed, 3, '标准音质应使用 3× 倍速抓取');
       assert.equal(clip.autoTrimmed, true, '开启自动纠错时应标记已收紧');
       assert.equal(clip.trimmed, true);
       assert.equal(clip.bytes > 30000, true, `16k WAV 体积应合理：${clip.bytes}`);
@@ -572,7 +593,7 @@ async function main() {
       await waitFn(() => document.querySelector('#audio-pref-autotrim')?.getAttribute('aria-checked') === 'false', 3000, 'autotrim off');
       assert.match(await page.locator('#toasts').innerText(), /已关闭原声自动纠错/);
       const storedPrefs = await page.evaluate(() => JSON.parse(localStorage.getItem('fl.audioPrefs.v1') || '{}'));
-      assert.deepEqual(storedPrefs, { autoSaveToNotes: false, autoTrim: false });
+      assert.deepEqual(storedPrefs, { autoSaveToNotes: false, autoTrim: false, quality: 'standard' });
 
       // 关闭设置弹窗（点 X 不保存模型草稿；原声偏好是即时持久化的）
       await page.click('[data-close="settings"]');
@@ -659,7 +680,7 @@ async function main() {
       await waitFn(() => document.querySelector('#audio-pref-autotrim')?.getAttribute('aria-checked') === 'true', 3000, 'autotrim re-enabled');
       await page.click('#audio-pref-autosave');
       await waitFn(() => document.querySelector('#audio-pref-autosave')?.getAttribute('aria-checked') === 'true', 3000, 'autosave re-enabled');
-      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('fl.audioPrefs.v1') || '{}')), { autoSaveToNotes: true, autoTrim: true });
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('fl.audioPrefs.v1') || '{}')), { autoSaveToNotes: true, autoTrim: true, quality: 'standard' });
       await page.click('[data-close="settings"]');
       await page.locator('#modal-settings').waitFor({ state: 'hidden' });
       assert.equal(await page.locator('#ai-panel [data-action="audio-save"]').count(), 0, '重新开启自动保存后隐藏「存入笔记」');
@@ -723,7 +744,74 @@ async function main() {
     });
 
     // ============================================================
-    await step('A8 导出 / 导入：JSON 备份含 audioClips；Markdown 带「## 原声」段落（本机导出 / 文件夹链接）；清空后导入还原并可播放', async () => {
+    await step('A8 高音质模式：设置里切换高音质并持久化；原速采集原采样率立体声 WAV，音质与体积同步提升', async () => {
+      await page.click('#btn-settings-top');
+      await page.locator('#modal-settings:not(.hidden)').waitFor({ state: 'visible' });
+      await page.locator('#audio-prefs').scrollIntoViewIfNeeded();
+      const prefText = await page.locator('#audio-prefs').innerText();
+      assert.match(prefText, /原声音质/);
+      assert.match(prefText, /高音质/);
+      assert.equal(await page.locator('#audio-pref-quality').inputValue(), 'standard');
+      await page.selectOption('#audio-pref-quality', 'high');
+      await waitFn(() => document.querySelector('#audio-pref-quality')?.value === 'high' && JSON.parse(localStorage.getItem('fl.audioPrefs.v1') || '{}').quality === 'high', 3000, 'quality high saved');
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('fl.audioPrefs.v1') || '{}')), { autoSaveToNotes: true, autoTrim: true, quality: 'high' });
+      await page.evaluate(() => { document.querySelector('#toasts')?.replaceChildren(); });
+      await page.locator('#audio-prefs').screenshot({ path: path.join(SHOT_DIR, 'audio-04-quality-pref.png') });
+      await page.click('#modal-settings .icon-close');
+      await page.locator('#modal-settings').waitFor({ state: 'hidden' });
+
+      // 回放音质为高：重新打开原声面板并截取同一段
+      await page.click('#ai-panel [data-action="audio-range"]');
+      await page.locator('#modal-audio:not(.hidden)').waitFor({ state: 'visible' });
+      const hint = await page.locator('#audio-hint').innerText();
+      assert.match(hint, /当前音质：高音质/);
+      await setRange('#audio-start', 3.95);
+      await setRange('#audio-end', 5.05);
+      const t0 = Date.now();
+      await page.click('#audio-capture');
+      await waitFn(() => window.__frameLingo.getAudioState().panel.capturing === true, 3000, 'high capture started');
+      await waitFn(() => { const s = window.__frameLingo.getAudioState(); return !s.panel.capturing && s.panel.clip; }, 15000, 'high capture finished');
+      const elapsed = Date.now() - t0;
+      const hiState = await audioState();
+      const hi = hiState.clip;
+      assert.ok(hi, '高音质截取应成功');
+      assert.equal(hi.quality, 'high');
+      assert.equal(hi.captureSpeed, 1, '高音质使用原速采集以保留完整频宽');
+      assert.ok(hi.sampleRate >= 44100, `高音质应保留原采样率：${hi.sampleRate}`);
+      assert.equal(hi.channels, 2, '高音质保留立体声双声道');
+      assert.ok(hi.bytes > 120000, `高音质 WAV 体积应明显大于标准音质：${hi.bytes}`);
+      assert.ok(elapsed >= 1200, `高音质按原速采集（约 3 秒）而非倍速：${elapsed}ms`);
+      const hiInfo = await page.evaluate(async (url) => {
+        const mod = await import('/js/audio-clip.js');
+        const bin = atob(url.split(',')[1] || '');
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+        return mod.readWavInfo(bytes);
+      }, await page.evaluate(() => window.__frameLingo.getAudioClipData()));
+      assert.equal(hiInfo.channels, 2);
+      assert.equal(hiInfo.sampleRate, hi.sampleRate);
+      assert.equal(hiInfo.bits, 16);
+      assert.ok(hiInfo.sampleRate >= 44100 && hiInfo.dataSize > 120000);
+      assert.ok(Math.abs(hiInfo.duration - hi.duration) < 0.06, `高音质 WAV 时长一致：${hiInfo.duration} vs ${hi.duration}`);
+      const hiResult = await page.locator('#audio-result').innerText();
+      assert.match(hiResult, /高音质/);
+      assert.match(hiResult, /立体声/);
+      await page.screenshot({ path: path.join(SHOT_DIR, 'audio-05-high-quality-result.png') });
+      await page.click('#audio-done');
+      await page.locator('#modal-audio').waitFor({ state: 'hidden' });
+      assert.equal(await page.evaluate(() => window.__frameLingo.player.video.paused), true);
+      // 切回标准音质，避免影响后续用例 / 默认偏好
+      await page.click('#btn-settings-top');
+      await page.locator('#modal-settings:not(.hidden)').waitFor({ state: 'visible' });
+      await page.locator('#audio-prefs').scrollIntoViewIfNeeded();
+      await page.selectOption('#audio-pref-quality', 'standard');
+      await waitFn(() => JSON.parse(localStorage.getItem('fl.audioPrefs.v1') || '{}').quality === 'standard', 3000, 'quality standard restored');
+      await page.click('#modal-settings .icon-close');
+      await page.locator('#modal-settings').waitFor({ state: 'hidden' });
+    });
+
+    // ============================================================
+    await step('A9 导出 / 导入：JSON 备份含 audioClips；Markdown 带「## 原声」段落（本机导出 / 文件夹链接）；清空后导入还原并可播放', async () => {
       await page.click('#tab-btn-notes');
       await page.locator('#notes-list .note-card').first().waitFor({ state: 'visible' });
       assert.equal(await page.locator('#notes-list .note-card').count(), 2);
