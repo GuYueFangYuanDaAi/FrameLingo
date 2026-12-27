@@ -45,8 +45,8 @@
 | `public/js/study-log.js` | 学习日志纯数据：`fl.studyLog.v1` 规整、旧笔记按 `createdAt` 补登、新建 / 回看 / 读音事件、周一起始 42 格月历、周 / 月范围、日 / 周 / 月五档评价、当天记录 / 回看笔记查询 |
 | `public/js/study-calendar.js` | 学习日历弹窗控制器：月历切换与方向键选日、当日 / 本周 / 本月评价卡、当天记录与回看列表、点击笔记打开编辑器、关闭与聚焦管理 |
 | `public/js/audio-clip.js` | 角色原声：偏好、选区规整、25ms RMS 能量包络、有声段检测、自动纠错、混单声道、重采样、8ms 淡入淡出、16-bit PCM WAV 编码 / 读取、波形条、`sanitizeAudioClip(s)`；浏览器端 `captureVideoAudio`（Web Audio + MediaRecorder 实时截取） |
-| `public/js/notes.js` | 笔记列表 / 编辑器、Canvas 画面批注、文字批注、Markdown 预览与导出、JSON 备份导出 / 导入、原声片段播放 / 循环洗脑 / 卡片快捷播放、Android 笔记文件夹同步（含原声旁路 WAV）、浏览 / 读音计数与学习事件上报（`created` / `reviewed` / `listens`） |
-| `public/js/player.js` | 自定义控制条、逐帧、截图（可叠加 PGS）、字幕叠加、全屏 / 原生沉浸、进度拖动、倍速、音量记忆 |
+| `public/js/notes.js` | 笔记列表 / 编辑器（默认先呈现预览模式，可切编辑）、Canvas 画面批注、文字批注、Markdown 预览与导出、JSON 备份导出 / 导入、原声片段播放 / 循环洗脑 / 卡片快捷播放、Android 笔记文件夹同步（含原声旁路 WAV）、浏览 / 读音计数与学习事件上报（`created` / `reviewed` / `listens`） |
+| `public/js/player.js` | 自定义控制条、逐帧、截图（可叠加 PGS）、字幕叠加、全屏 / 原生沉浸、进度拖动、倍速、音量偏好与紧凑音量浮层（容器 771–900px 单喇叭 + 竖直滑条，`ResizeObserver` 跨断点同步）、音量记忆 |
 | `public/js/embedded-subs.js` | 内封字幕解封器：MKV / WebM（EBML）与 MP4 / MOV（ISO BMFF）字幕轨探测与抽取，支持文本轨（SRT / ASS / WebVTT / mov_text）与 PGS 图形轨、zlib / header-stripping 解压、一次扫描多轨缓存 |
 | `public/js/pgs.js`、`pgs-overlay.js` | PGS 图形字幕解码器（段解析、RLE、YCrCb 调色板、状态机、RGBA 合成）与画布叠加层（对齐视频显示区域、按需解码、`drawInto` 供 AI 截帧合成） |
 | `public/js/bridge.js` | Android 原生桥封装：回环回调注册、安全区注入、原生 HTTP、读取视频文件夹全部字幕、写盘、笔记 Markdown / 原声 WAV 同步、沉浸与浅色系统栏 |
@@ -174,6 +174,12 @@ video (HTMLVideoElement)
 - **评价**：`dayScore = created × 10 + reviewed × 3 + listens × 1`；`evaluateDay / Week / Month` 分别按当天、所在周、所在月累计，输出 `{ kind, level, grade, label, text, score, metrics, range }`。等级五档：`0 未开始 / 1 轻量 / 2 稳定 / 3 高效 / 4 沉浸`；阈值日 `[10,30,60]`、周 `[30,100,240]`、月 `[120,400,1000]`。`metrics` 含 `created / reviewed / listens / activeDays / days`（日指标 `days=1`）。
 - **界面**：`#modal-calendar` 由 `StudyCalendar` 控制。左侧 `#cal-grid` 渲染 42 格，格子带 `data-date / data-level / data-created / data-reviewed / data-listens`，内部显示新建数徽标与等级圆点；右侧三张评价卡 `#cal-eval-day / #cal-eval-week / #cal-eval-month` 与 `#cal-notes-list / #cal-reviewed-list`。点击日期调用 `selectDate`；点击工具有 `data-note-id` 的笔记会先 `close()` 再 `onOpenNote(id)` → `notes.openEditor(id)`。
 - **接线**：`NotesController` 的 `ctx.onStudyEvent(type, detail)` → `app.js logStudyEvent`：`createFromAnalysis` 上报 `created`；`openEditor` 在 `count=true` 时上报 `reviewed`；`countListen` 在非 fresh 会话上报 `listens`（`fresh` 早期返回）。`app.js` 在 `notes.init()` 及笔记变动时补登并刷新日历；`handleNativeBack`、`isAnyModalOpen`、全局 Esc 分支优先处理日历；`window.__frameLingo` 暴露 `studyLog`、`calendar`、`openCalendar`、`closeCalendar`。
+
+## 8.7 控制条音量与笔记默认预览（v2.3.1）
+
+- **容器断点**：`.theater` 设 `container-type: inline-size; container-name: player`。`@container player (max-width: 770px)` 时控制条折两行、`.ctrl-center` 隐藏（手机竖屏 / 窄分栏 / 1300×900 触控平板）；`(min-width: 771px) and (max-width: 900px)` 时保持单行紧凑音量；`>900px` 保持横向滑条。
+- **紧凑音量**：`index.html` 的 `#vol-control.ctrl-center` 内含 `#btn-mute` 与 `#vol-pop`（`#vol-pop-val` 百分比、`#volume` 滑条、`#btn-mute-pop` 静音 / 取消静音）。紧凑查询下 `.vol-pop` 绝对定位在按钮上方且默认 `display:none`，滑条使用 `writing-mode: vertical-lr; direction: rtl`。`Player.isCompactVolume()` 以 `getComputedStyle(#vol-pop).position === 'absolute'` 判定；紧凑时 `#btn-mute` 点击开关 `.is-vol-open` 与 `aria-expanded`（不直接静音），`#btn-mute-pop` 与 `M` 键执行 `toggleMute()`；`onVolumeChange()` 同步图标、标题、滑条值、`--vol`、百分比与 `fl.volume.v1`。文档 `pointerdown` 在 `.vol-control` 之外时收起，全局 Esc 在 `app.js onGlobalKeydown` 中优先收浮层；`ResizeObserver` 监听 `#vol-control` 跨断点时调用 `syncVolumeMode()`。
+- **默认预览**：`NotesController.openEditor(id, { count = true, mode = 'preview' })` 把 `ed.mode` 设为 `startMode`（非 `'edit'` 时即 `'preview'`）并调用 `setContentMode(startMode)`；`createFromAnalysis` 仍以 `{ count: false }` 打开（`fresh=true`）。`setContentMode('preview')` 渲染 `renderMarkdown(content)` 到 `#ne-content-preview` 并隐藏 `#ne-content`；编辑输入时若处于预览会实时 `updatePreview()`。
 
 ## 9. 隐私与安全
 

@@ -247,11 +247,15 @@
               <button id="btn-jump-fwd" class="ctrl-btn jump-btn" type="button" title="前进 5 秒 (→)" aria-label="前进 5 秒">+5s</button>
               <div class="time-display" aria-live="off"><span id="time-cur">00:00</span><i>/</i><span id="time-dur">00:00</span></div>
             </div>
-            <div class="ctrl-group ctrl-center">
-              <button id="btn-mute" class="ctrl-btn" type="button" title="静音 (M)" aria-label="静音">
+            <div class="ctrl-group ctrl-center" id="vol-control">
+              <button id="btn-mute" class="ctrl-btn" type="button" title="静音 (M)" aria-label="静音" aria-haspopup="false" aria-expanded="false" aria-controls="vol-pop">
                 <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 010 6"/><path d="M18.2 6.5a7.8 7.8 0 010 11"/></svg>
               </button>
-              <input id="volume" class="volume-range" type="range" min="0" max="1" step="0.02" value="1" aria-label="音量">
+              <div class="vol-pop" id="vol-pop">
+                <span class="vol-pop-val" id="vol-pop-val">100%</span>
+                <input id="volume" class="volume-range" type="range" min="0" max="1" step="0.02" value="1" aria-label="音量" orient="vertical">
+                <button id="btn-mute-pop" class="vol-pop-mute" type="button" aria-label="静音" title="静音">静音</button>
+              </div>
             </div>
             <div class="ctrl-group ctrl-right">
               <label class="rate-pick" title="播放速度">

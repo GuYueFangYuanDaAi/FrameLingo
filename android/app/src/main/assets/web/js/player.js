@@ -26,6 +26,7 @@ export class Player {
       cur: $('#time-cur'), dur: $('#time-dur'), play: $('#btn-play'), stepBack: $('#btn-step-back'),
       stepFwd: $('#btn-step-fwd'), jumpBack: $('#btn-jump-back'), jumpFwd: $('#btn-jump-fwd'),
       mute: $('#btn-mute'), volume: $('#volume'), speed: $('#speed-select'),
+      volControl: $('#vol-control'), volPop: $('#vol-pop'), volVal: $('#vol-pop-val'), mutePop: $('#btn-mute-pop'),
       fullscreen: $('#btn-fullscreen'), stagePlay: $('#stage-play'),
     };
     this.cb = { onTime, onPlayState, onEnded, onError, getCueAt, onExpandSheet };
@@ -355,15 +356,26 @@ export class Player {
     e.jumpBack?.addEventListener('click', () => this.seekBy(-5));
     e.jumpFwd?.addEventListener('click', () => this.seekBy(5));
     e.mute.addEventListener('click', () => {
-      this.video.muted = !this.video.muted;
-      if (!this.video.muted && this.video.volume === 0) this.video.volume = 0.6;
+      // 窄播放器（紧凑单行）：喇叭按钮先展开竖直音量栏；宽屏保持直接静音
+      if (this.isCompactVolume()) this.setVolumePop(!this.el.volControl.classList.contains('is-vol-open'));
+      else this.toggleMute();
     });
+    e.mutePop?.addEventListener('click', () => this.toggleMute());
     e.volume.addEventListener('input', () => {
       const val = clamp(Number(e.volume.value) || 0, 0, 1);
       this.video.volume = val;
       this.video.muted = val === 0;
       try { localStorage.setItem('fl.volume.v1', String(val)); } catch { /* noop */ }
     });
+    document.addEventListener('pointerdown', (ev) => {
+      if (!this.el.volControl?.classList.contains('is-vol-open')) return;
+      if (this.el.volControl.contains(ev.target)) return;
+      this.closeVolumePop();
+    });
+    if (typeof ResizeObserver === 'function' && this.el.volControl) {
+      this.volObserver = new ResizeObserver(() => this.syncVolumeMode());
+      this.volObserver.observe(this.el.volControl);
+    }
     e.speed.addEventListener('change', () => {
       const r = Number(e.speed.value) || 1;
       this.video.playbackRate = r;
@@ -388,16 +400,60 @@ export class Player {
     } catch { /* noop */ }
     this.el.volume.value = String(this.video.muted ? 0 : this.video.volume);
     this.el.speed.value = String(RATES.includes(this.video.playbackRate) ? this.video.playbackRate : 1);
+    this.syncVolumeMode();
     this.onVolumeChange();
+  }
+
+  /** 紧凑音量模式：播放器容器变窄时（CSS 容器查询）显示单喇叭 + 竖直音量浮层。 */
+  isCompactVolume() {
+    return Boolean(this.el.volPop && getComputedStyle(this.el.volPop).position === 'absolute');
+  }
+
+  isVolumePopOpen() {
+    return Boolean(this.el.volControl?.classList.contains('is-vol-open'));
+  }
+
+  setVolumePop(open) {
+    const on = Boolean(open) && this.isCompactVolume();
+    this.el.volControl?.classList.toggle('is-vol-open', on);
+    this.el.mute?.setAttribute('aria-expanded', String(on));
+    if (on) this.syncVolumeMode();
+  }
+
+  closeVolumePop() {
+    this.setVolumePop(false);
+  }
+
+  syncVolumeMode() {
+    const compact = this.isCompactVolume();
+    if (!compact) this.el.volControl?.classList.remove('is-vol-open');
+    this.el.mute?.setAttribute('aria-haspopup', String(compact));
+    if (!compact) this.el.mute?.setAttribute('aria-expanded', 'false');
+    this.onVolumeChange();
+  }
+
+  toggleMute() {
+    this.video.muted = !this.video.muted;
+    if (!this.video.muted && this.video.volume === 0) this.video.volume = 0.6;
   }
 
   onVolumeChange() {
     const v = this.video;
     const muted = v.muted || v.volume === 0;
+    const compact = this.isCompactVolume();
+    const pct = `${Math.round((v.muted ? 0 : v.volume) * 100)}%`;
     this.el.mute.innerHTML = icon(muted ? 'mute' : 'volume');
-    this.el.mute.setAttribute('aria-label', muted ? '取消静音' : '静音');
+    this.el.mute.setAttribute('aria-label', compact ? '音量' : (muted ? '取消静音' : '静音'));
+    this.el.mute.title = compact ? '音量' : (muted ? '取消静音 (M)' : '静音 (M)');
     this.el.volume.value = String(v.muted ? 0 : v.volume);
-    this.el.volume.style.setProperty('--vol', `${Math.round((v.muted ? 0 : v.volume) * 100)}%`);
+    this.el.volume.style.setProperty('--vol', pct);
+    if (this.el.volVal) this.el.volVal.textContent = pct;
+    if (this.el.mutePop) {
+      const label = muted ? '取消静音' : '静音';
+      this.el.mutePop.textContent = label;
+      this.el.mutePop.setAttribute('aria-label', label);
+      this.el.mutePop.title = label;
+    }
   }
 
   updatePlayIcon(playing) {

@@ -2,11 +2,11 @@
 
 **看剧学语言：把不懂的那一帧留给 AI，连同截图一起收进可圈可点的图影笔记。**
 
-帧语是一个跑在本机的本地视频学习播放器：看日剧、美剧或任何外语视频时，遇到生词、没听清的台词或读不懂的字幕，按一下按钮（或快捷键 `A`），它会把**当前这一帧画面**发给你自己的 AI 视觉模型，解析画面中的台词、生词、语法与语境；再点「生成笔记」，就能把截图、讲解、圈画批注一并收进笔记。它还支持**自动读取视频所在文件夹的全部字幕并按 S01E03 等剧集编码自动匹配外部字幕**、**只截取视频里角色的真实原声**来反复听、按**单词表选择栏**过滤的词表模式、按**笔记模式**快速浏览复习（自定义每行密度、段位 / 归类范围筛选、浏览 / 读音计数、青铜 / 白银 / 黄金 / 非凡五档「熔金余烬」段位方框、20 项成就 + 每篇笔记 +1 不限分）、**学习日历 / 学习日志**（记录每天新建 / 回看 / 读音，评价日 / 周 / 月学习，并按天查看当天笔记），以及 Android 原生安装包。
+帧语是一个跑在本机的本地视频学习播放器：看日剧、美剧或任何外语视频时，遇到生词、没听清的台词或读不懂的字幕，按一下按钮（或快捷键 `A`），它会把**当前这一帧画面**发给你自己的 AI 视觉模型，解析画面中的台词、生词、语法与语境；再点「生成笔记」，就能把截图、讲解、圈画批注一并收进笔记。它还支持**自动读取视频所在文件夹的全部字幕并按 S01E03 等剧集编码自动匹配外部字幕**、**只截取视频里角色的真实原声**来反复听、按**单词表选择栏**过滤的词表模式、按**笔记模式**快速浏览复习（自定义每行密度、段位 / 归类范围筛选、浏览 / 读音计数、青铜 / 白银 / 黄金 / 非凡五档「熔金余烬」段位方框、20 项成就 + 每篇笔记 +1 不限分）、**学习日历 / 学习日志**（记录每天新建 / 回看 / 读音，评价日 / 周 / 月学习，并按天查看当天笔记）、**平板缩小时折叠为单喇叭 + 竖直音量浮层**、**打开笔记默认预览讲解**，以及 Android 原生安装包。
 
 - **桌面版**：原生 ES Modules + CSS + Canvas + IndexedDB，零运行时依赖；`node server.mjs` 即可使用。
 - **Android 版**：Java + WebView 壳工程，内置本机回环 HTTP 服务与原生桥，适配 SAF 文件夹、安全区、竖屏 / 横屏与大平板。
-- **当前版本**：v2.3.0（APK `versionCode 13`）
+- **当前版本**：v2.3.1（APK `versionCode 14`）
 
 ![首页](docs/screenshots/landing.png)
 
@@ -86,6 +86,11 @@
 - **关闭与适配**：关闭按钮、`Esc`、遮罩、Android 返回键都可关闭日历且停留在当前页面；手机竖屏改为底部弹层、上下单列滚动并避让安全区。
 - **文案精简**：设置、指南、词库、成就、原声与笔记等处的说明文字同步收短，保留所有操作要点与测试依赖文案。
 
+### 平板缩小音量浮层 + 笔记默认预览（v2.3.1）
+
+- **平板缩小不再挤叠**：控制条窄容器折行断点由 660px 提高到 **770px**；771–900px 的缩小播放状态保持单行，但音量区默认折叠为**一个喇叭按钮**，点按后在按钮上方展开**竖直音量浮层**（当前百分比 + 竖直滑条 +「静音 / 取消静音」）；再次点喇叭、点浮层外或按 `Esc` 收起。1300×900 更窄平板折成两行并隐藏音量区；1696×1200 全宽平板仍为横向滑条 + 喇叭直接静音；`M` 快捷键始终可直接静音 / 取消静音。
+- **打开笔记先看预览**：从笔记列表、笔记模式、学习日历、相关笔记以及生成后自动打开时，正文区默认呈现渲染后的 **预览**（Markdown 讲解），方便直接复习；需要修改时点「编辑」，改完切回预览实时生效。
+
 ### 自定义词库与 CSV 导入
 
 - 设置 → 自定义词库：内置考级词表（日语 N2 1565 条、英语四级 1200 条、英语六级 800 条）默认启用，可用开关整体屏蔽；每个自定义词库可绑定「通用 / 日语 N2 / 英语四六级」，同一模式最多 3 个自定义词库、最多 8 个候选，解析时自定义命中优先、内置补足。
@@ -153,6 +158,14 @@ cherish,/ˈtʃerɪʃ/,珍惜；珍爱,动词,四级核心
 | --- | --- |
 | ![学习日历记录与评价](docs/screenshots/notes-calendar-activity.png) | ![手机学习日历](docs/screenshots/notes-calendar-mobile.png) |
 
+| 平板缩小 · 音量折叠为喇叭按钮 | 点按展开竖直音量浮层 |
+| --- | --- |
+| ![平板紧凑音量](docs/screenshots/tablet-compact-volume.png) | ![竖直音量浮层](docs/screenshots/tablet-volume-popover.png) |
+
+| 打开笔记默认预览（轻松复习） | 平板更窄时控制条折两行 |
+| --- | --- |
+| ![笔记默认预览](docs/screenshots/note-preview-default.png) | ![平板两行控制条](docs/screenshots/tablet-two-row.png) |
+
 更多截图（测试运行时生成）位于 `tests/screenshots/`，完整说明见 [docs/](docs/)。
 
 ## 快速开始
@@ -172,8 +185,8 @@ node server.mjs
 
 ### Android 版
 
-- 直接安装：下载仓库里的 [`release/FrameLingo-v2.3.0.apk`](release/FrameLingo-v2.3.0.apk) 拷到手机安装（需在系统中允许安装未知来源应用）。应用 ID `com.framelingo.app`，最低 Android 8.0（API 26），目标与编译 SDK 36。APK 为 debug 签名，适合直接安装体验；正式分发请用 Android Studio 生成签名 release 包。
-- 校验：`release/SHA256SUMS.txt`（SHA-256 `f44356851cb2c8b4baa1a71f2c4c2eb6d9f7880990777fda1162bd4107cfdf19`，7,048,681 字节）。
+- 直接安装：下载仓库里的 [`release/FrameLingo-v2.3.1.apk`](release/FrameLingo-v2.3.1.apk) 拷到手机安装（需在系统中允许安装未知来源应用）。应用 ID `com.framelingo.app`，最低 Android 8.0（API 26），目标与编译 SDK 36。APK 为 debug 签名，适合直接安装体验；正式分发请用 Android Studio 生成签名 release 包。
+- 校验：`release/SHA256SUMS.txt`（SHA-256 `01b3b7c71ee21c33a10b4e60537f7f3fbddee2a12d3331aa25850b8a6258c408`，7,104,115 字节）。
 - 从源码构建：
 
 ```powershell
@@ -191,7 +204,7 @@ cd android
 1. **打开视频 / 字幕**：桌面选择本地视频（可同时选中多个 SRT / VTT），或点「**打开视频文件夹**」自动读取视频所在文件夹里的全部 `.srt` / `.vtt` 并加入「字幕来源」；Android 在首页选视频文件夹后自动扫描，打开视频时同样自动带出该文件夹里的全部字幕。带内封字幕轨的视频自动载入首选轨，可在台词面板顶部「字幕来源」切换全部外挂 / 内封字幕。
 2. **停在想理解的那一帧**：时间轴、`, .` 逐帧、`−5s / +5s` 或台词跳转。
 3. **AI 解析**：按 `A` 或「AI 解析本帧」；等待时可取消。模型未按 JSON 回复时仍可回退原文并生成笔记。
-4. **生成与批注笔记**：点「生成笔记」进入编辑器，改标题 / 标签 / 正文，在截图上画笔、荧光笔、橡皮擦，添加文字批注，`Ctrl+S` 保存；支持「回到视频」、「导出」Markdown 与 JSON 备份。
+4. **生成与批注笔记**：点「生成笔记」进入编辑器，默认先显示渲染后的**预览**讲解，点「编辑」可改标题 / 标签 / 正文，在截图上画笔、荧光笔、橡皮擦，添加文字批注，`Ctrl+S` 保存；支持「回到视频」、「导出」Markdown 与 JSON 备份。
 5. **听角色原声**：解析结果下方的原声条点「原声循环」反复听；点「选区」手动微调 / 试听 / 重新截取；生成笔记时默认自动保存本帧原声；在笔记编辑器里每段原声可播放或开启「循环洗脑」。
 6. **切到词表模式**：点底部任务栏右侧词表图标；用顶部单词表选择栏只看某个内置词表或自定义词库；右上角放大镜在当前词表中搜索；点橙色命中词查看相关笔记。
 7. **导入自己的词库**：设置 → 自定义词库 →「导入自定义词库」，按上方 CSV 格式准备文件（可先下载模板），导入后勾选要绑定的学习模式。
@@ -264,7 +277,7 @@ FrameLingo/
 │     └─ util.js                图标、toast、确认框、下载、格式工具
 ├─ android/                     Android 工程（Java + WebView + 本机回环 + 原生桥；Gradle wrapper）
 ├─ scripts/                     示例视频 / 音轨样本 / PGS 样本生成脚本
-├─ tests/                       12 套自动化测试（127 步）与 fixtures / helpers / mock-ai
+├─ tests/                       13 套自动化测试（132 步）与 fixtures / helpers / mock-ai
 ├─ release/                     Android APK 与 SHA256SUMS.txt
 └─ docs/                        截图、架构、测试、设计、更新日志
 ```
@@ -280,7 +293,7 @@ npm install
 npm test
 ```
 
-`npm test` 依次运行 **12 套 127 步**离线端到端测试（随机空闲端口 + 本机 Mock AI，不访问外网）：
+`npm test` 依次运行 **13 套 132 步**离线端到端测试（随机空闲端口 + 本机 Mock AI，不访问外网）：
 
 | 套件 | 步数 | 覆盖 |
 | --- | --- | --- |
@@ -291,19 +304,20 @@ npm test
 | `tests/vocab.mjs` | 10 | 词表合并、选择栏过滤、搜索、知识库橙色命中、相关笔记、平板 / 手机适配 |
 | `tests/notes-mode.mjs` | 7 | 笔记模式、浏览 / 读音计数规则、密度 1–6 列、段位范围 0–4、归类偏好、五档熔金余烬方框（含白银）、20 项成就 + 无限笔记分与晋升解锁、手机适配 |
 | `tests/study-calendar.mjs` | 5 | 学习日志纯模块（日期 / 网格 / 补登 / 日周月五档评价）、桌面入口与空日历、按天查看记录 / 回看笔记、真实行为计数与持久化、手机 390×844 单列适配 |
+| `tests/tablet-ui.mjs` | 5 | 平板缩小状态音量折叠为喇叭按钮 + 竖直音量浮层（调音量 / 静音 / 点外与 Esc 收起 / M 快捷键）、1300×900 两行控制条、1696×1200 全宽横向音量条回归、打开已有 / 新生成笔记默认预览与切编辑 |
 | `tests/auto-classify.mjs` | 5 | 剧集编码识别与外部字幕匹配（S01E03 等 + `S2 08` 回归，不符合剔除）、归类与自归类纯函数、桌面端文件夹字幕过滤 + 归类标签 + 列表 / 笔记模式归类筛选 + 自归类开关 |
 | `tests/audio.mjs` | 8 | 原声模块纯函数、带音轨样本、原声循环、截取 + 自动纠错 + WAV、笔记播放 / 循环洗脑 |
 | `tests/native-sim.mjs` | 19 | 移动端 / 原生桥回归（假原生壳 + 真实 Chromium；含同文件夹全部字幕读取与切换、M18 原声旁路同步、M19 自归类到「测试剧集影视」子文件夹） |
 | `tests/embedded-subs.mjs` | 15 | 内封字幕解封器单元 + Chromium 端到端 |
 | `tests/pgs.mjs` | 12 | PGS 解码器单元 + 叠加显示 / 截帧合成 / 平板触控 |
 
-当前结果：**127 步全部通过**。单独运行可用 `npm run test:smoke`、`test:modes`、`test:profiles`、`test:lexicons`、`test:vocab`、`test:notes`、`test:calendar`、`test:classify`、`test:audio`、`test:mobile`、`test:embedded`、`test:pgs`。详见 [docs/TESTING.md](docs/TESTING.md)。
+当前结果：**132 步全部通过**。单独运行可用 `npm run test:smoke`、`test:modes`、`test:profiles`、`test:lexicons`、`test:vocab`、`test:notes`、`test:calendar`、`test:tablet`、`test:classify`、`test:audio`、`test:mobile`、`test:embedded`、`test:pgs`。详见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 版本与文档
 
-- 当前版本：**v2.3.0**（`package.json`、`APP_VERSION`、Android `versionName '2.3.0'` / `versionCode 13`）
+- 当前版本：**v2.3.1**（`package.json`、`APP_VERSION`、Android `versionName '2.3.1'` / `versionCode 14`）
 - OpenCode Go 自有 User-Agent：`framelingo/2.3`（浏览器代理）与 `framelingo-android/2.3`（Android 原生桥）
-- APK：`release/FrameLingo-v2.3.0.apk`，7,048,681 字节，构建时间 2026-12-27 09:21:43，SHA-256 `f44356851cb2c8b4baa1a71f2c4c2eb6d9f7880990777fda1162bd4107cfdf19`
+- APK：`release/FrameLingo-v2.3.1.apk`，7,104,115 字节，构建时间 2026-12-27 10:37:59，SHA-256 `01b3b7c71ee21c33a10b4e60537f7f3fbddee2a12d3331aa25850b8a6258c408`
 - 更新日志：[docs/CHANGELOG.md](docs/CHANGELOG.md)（v1.0 → v2.2）
 - 架构与数据说明：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - 测试说明：[docs/TESTING.md](docs/TESTING.md)

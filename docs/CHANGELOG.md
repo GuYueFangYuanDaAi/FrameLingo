@@ -1,6 +1,13 @@
 # 更新日志
 
-本项目遵循按版本号递增的迭代记录。当前版本 **v2.3.0**。
+本项目遵循按版本号递增的迭代记录。当前版本 **v2.3.1**。
+
+## v2.3.1（2026-12-27）— 平板缩小音量浮层 + 笔记默认预览
+
+- **平板缩小状态音量折叠**：控制条窄容器折行断点由 660px 提高到 **770px**（≤770px 折两行并隐藏 `.ctrl-center`，如 1300×900 触控平板容器约 674px）；**771–900px** 保持单行但音量区默认只显示一个喇叭按钮 `#btn-mute`，点按后在按钮上方展开竖直音量浮层 `#vol-pop`（`writing-mode: vertical-lr; direction: rtl` 竖直滑条 + 百分比 + 静音 / 取消静音按钮）；再次点喇叭、点浮层外或 `Esc` 收起；>900px 全宽保持横向滑条与喇叭直接静音；`M` 快捷键始终可直接静音。`ResizeObserver` 跨断点同步，`prefers-reduced-motion` 下关闭入场动画。
+- **打开笔记默认预览**：`NotesController.openEditor(id, { count = true, mode = 'preview' })` 默认把正文区切到预览模式（渲染后的 Markdown）；生成后自动打开、列表 / 笔记模式 / 学习日历 / 相关笔记打开都先呈现预览，需要修改再点「编辑」，切回预览实时更新；`fresh` 免计规则与保存 / 导出逻辑不变。
+- **测试**：新增 `tests/tablet-ui.mjs`（5 步：T1 1400×1000 触控平板紧凑音量 / 竖直浮层 / 滑条同步 / 静音 / 点外与 Esc / `M`；T2 1300×900 两行控制条不溢出；T3 1696×1200 全宽横向音量条回归；T4 打开已有 / 新生成笔记默认预览、切编辑实时预览、放弃修改不改原笔记；T5 无脚本错误）；既有 `tests/smoke.mjs`、`tests/study-modes.mjs`、`tests/study-calendar.mjs` 补默认预览断言。`npm test` 共 **13 套 132 步全部通过**。截图 `v231-tablet-compact-volume.png`、`v231-tablet-volume-popover.png`、`v231-tablet-two-row.png`、`v231-tablet-full-volume.png`、`v231-note-preview-default.png`。
+- **版本 / APK**：`2.3.1` / `versionCode 14`；UA 保持 `framelingo/2.3`、`framelingo-android/2.3`；APK 7,104,115 字节，构建时间 2026-12-27 10:37:59，SHA-256 `01b3b7c71ee21c33a10b4e60537f7f3fbddee2a12d3331aa25850b8a6258c408`；`public/` 28 个文件经 `syncWebAssets` 同步并逐文件一致。
 
 ## v2.3.0（2026-12-27）— 学习日志 / 学习日历 + 文案精简
 

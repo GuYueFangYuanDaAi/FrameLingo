@@ -516,6 +516,8 @@ async function main() {
       await page.locator('#modal-note:not(.hidden)').waitFor({ state: 'visible' });
       await waitState(() => window.__frameLingo.notes.isEditorOpen(), 5000, 'editor open');
       await page.waitForTimeout(320);
+      assert.equal(await page.locator('#ne-content-mode button[data-mode="preview"]').evaluate((el) => el.classList.contains('active')), true, '生成后打开默认预览模式');
+      assert.equal(await page.locator('#ne-content').isVisible(), false, '默认预览时正文编辑框隐藏');
       assert.equal(await page.inputValue('#ne-title'), 'ねえ、見て。夕日がこんなに近いよ。');
       assert.equal(await page.inputValue('#ne-tags'), '日语, 考级词汇, N2');
       const content = await page.inputValue('#ne-content');

@@ -397,8 +397,11 @@ async function main() {
       // 点击当天记录中的笔记：日历关闭并打开编辑器，回看 +1 → 日志 reviewed 2 → 3
       await page.click('#cal-notes-list .cal-created-item');
       await waitFn(page, () => window.__frameLingo.notes.isEditorOpen(), 5000, 'editor opened from calendar');
-      assert.equal(await page.evaluate(() => document.querySelector('#modal-calendar').classList.contains('hidden')), true);
+      assert.equal(await page.locator('#modal-calendar').evaluate((el) => el.classList.contains('hidden')), true);
       assert.equal(await page.locator('#ne-title').inputValue(), '今天记录的笔记');
+      assert.equal(await page.locator('#ne-content-mode button[data-mode="preview"]').evaluate((el) => el.classList.contains('active')), true, '打开笔记默认预览模式');
+      await page.locator('#ne-content-preview').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('#ne-content').isVisible(), false, '默认预览时正文编辑框隐藏');
       await waitFn(page, (k) => window.__frameLingo.studyLog.days[k]?.reviewed === 3, 3000, 'reviewed 3', today);
       assert.equal(await page.evaluate((k) => window.__frameLingo.notes.notes.find((n) => n.id === 'cal_note_today').viewCount, today), 1);
       await page.click('#ne-close');

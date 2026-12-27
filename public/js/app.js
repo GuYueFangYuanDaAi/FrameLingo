@@ -46,7 +46,7 @@ import {
   clampAudioRange, captureVideoAudio, isAudioCaptureSupported, sanitizeAudioClips,
 } from './audio-clip.js';
 
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.3.1';
 const LS_RECENT = 'fl.recent.v1';
 const LS_LEXICON_PREFS = 'fl.lexiconPrefs.v1';
 const LS_AUDIO_PREFS = 'fl.audioPrefs.v1';
@@ -4364,6 +4364,12 @@ function onGlobalKeydown(ev) {
       ev.preventDefault();
       notes.requestCloseEditor();
     }
+    return;
+  }
+
+  if (ev.key === 'Escape' && player?.isVolumePopOpen?.()) {
+    ev.preventDefault();
+    player.closeVolumePop();
     return;
   }
 

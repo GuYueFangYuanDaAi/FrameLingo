@@ -566,7 +566,7 @@ export class NotesController {
     return note;
   }
 
-  async openEditor(id, { count = true } = {}) {
+  async openEditor(id, { count = true, mode = 'preview' } = {}) {
     let note = this.getById(id);
     if (!note) { toast('这条笔记已不存在', { type: 'error' }); return; }
     this.stopAudio(); // 打开别的笔记时停掉正在播放的原声
@@ -595,12 +595,13 @@ export class NotesController {
         toast(`「${truncate(updated.title || '未命名笔记', 16)}」晋升${tierDef(nextTier).label}段位！`, { type: 'success', duration: 3400 });
       }
     }
+    const startMode = mode === 'edit' ? 'edit' : 'preview';
     const draft = deepClone(note);
     this.ed = {
       open: true, noteId: id, baseNote: deepClone(note), draft, img,
       strokes: Array.isArray(draft.strokes) ? draft.strokes.filter((s) => s && Array.isArray(s.points) && s.points.length) : [],
       history: [], currentStroke: null, drawing: false, erasing: false,
-      tool: 'pen', color: COLORS[0], dirty: false, mode: 'edit', lastPoint: null,
+      tool: 'pen', color: COLORS[0], dirty: false, mode: startMode, lastPoint: null,
       fresh: !count, // 生成笔记后首次自动打开的编辑会话：试听 / 循环不计入读音次数
     };
     const e = this.el;
@@ -613,7 +614,8 @@ export class NotesController {
     }
     e.content.value = draft.content || '';
     e.preview.innerHTML = '';
-    this.setContentMode('edit');
+    // 打开笔记默认先呈现「预览」（方便直接复习），需要改正文时再切「编辑」
+    this.setContentMode(startMode);
     e.save.disabled = false;
     e.save.textContent = '保存笔记';
     this.renderComments();

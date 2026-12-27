@@ -504,7 +504,12 @@ async function main() {
       await waitState(() => window.__frameLingo.notes.isEditorOpen() && window.__frameLingo.notes.notes.length === 1, 8000, 'note created');
       assert.equal(await page.locator('#tab-btn-notes').getAttribute('aria-selected'), 'true');
       assert.equal(await page.locator('#tab-notes-count').innerText(), '1');
-      assert.equal(await page.locator('#notes-list .note-card').count(), 1);
+      if (await page.locator('#notes-list .note-card').count() !== 1) await waitState(() => document.querySelectorAll('#notes-list .note-card').length === 1, 5000, 'note card');
+      // 打开编辑器默认先显示 Markdown 预览，方便直接读讲解；点「编辑」才进入正文编辑
+      assert.equal(await page.locator('#ne-content-mode button[data-mode="preview"]').evaluate((el) => el.classList.contains('active')), true, '生成后打开默认预览模式');
+      await visible('#ne-content-preview');
+      assert.equal(await page.locator('#ne-content').isVisible(), false, '默认预览时正文编辑框隐藏');
+      assert.match(await page.locator('#ne-content-preview').innerText(), /台词原文/);
       const s = await state();
       const n = s.notes[0];
       assert.equal(n.title, 'ねえ、見て。夕日がこんなに近いよ。');
@@ -542,6 +547,8 @@ async function main() {
 
     // ============================================================
     await step('08 编辑笔记：标题/标签/正文、Markdown 预览、文字批注增删', async () => {
+      await page.click('#ne-content-mode button[data-mode="edit"]');
+      await visible('#ne-content');
       await page.fill('#ne-title', '天台上的夕阳（精读）');
       await page.fill('#ne-tags', '日语，夕阳; 第1集、#天台');
       assert.equal(await page.locator('#ne-save-state').innerText(), '有未保存的修改');
@@ -749,6 +756,9 @@ async function main() {
       // 打开编辑器核对持久化内容
       await page.click('#notes-list [data-action="open-note"]');
       await visible('#modal-note');
+      assert.equal(await page.locator('#ne-content-mode button[data-mode="preview"]').evaluate((el) => el.classList.contains('active')), true, '重新打开已保存笔记默认预览');
+      await visible('#ne-content-preview');
+      assert.equal(await page.locator('#ne-content').isVisible(), false, '重新打开已保存笔记时正文编辑框隐藏');
       assert.equal(await page.inputValue('#ne-title'), '天台上的夕阳（精读）');
       assert.equal(await page.inputValue('#ne-tags'), '日语, 夕阳, 第1集, 天台');
       assert.match(await page.inputValue('#ne-content'), /### 我的补充/);
