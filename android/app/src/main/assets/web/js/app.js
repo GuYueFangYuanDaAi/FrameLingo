@@ -52,7 +52,7 @@ import {
   cleanupObsidianAssetsFs, cleanupObsidianAssetsNative, yieldToMain,
 } from './obsidian-sync.js';
 
-const APP_VERSION = '2.4.1';
+const APP_VERSION = '2.4.2';
 const LS_RECENT = 'fl.recent.v1';
 const LS_LEXICON_PREFS = 'fl.lexiconPrefs.v1';
 const LS_AUDIO_PREFS = 'fl.audioPrefs.v1';

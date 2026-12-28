@@ -832,6 +832,10 @@ async function main() {
       assert.ok(md.plain.includes(`- 原声 1（0:01.`) && md.plain.includes(md.clipText.slice(0, 20)), `本机导出不带文件链接：${md.plain.slice(-260)}`);
       assert.ok(!md.plain.includes('](原声1.wav)'));
       assert.ok(md.linked.includes('[原声 1（0:01.') && md.linked.includes(`](${encodeURI('原声1.wav')})`), '文件夹同步时 Markdown 链接到旁路 WAV');
+      const iDialogue = md.linked.indexOf('## 台词原文');
+      const iAudio = md.linked.indexOf('## 原声');
+      assert.ok(iDialogue >= 0, '导出的 Markdown 应包含「## 台词原文」');
+      assert.ok(iAudio > iDialogue, '原声（语音）段应位于台词原文下方');
 
       // JSON 导出
       const [download] = await Promise.all([

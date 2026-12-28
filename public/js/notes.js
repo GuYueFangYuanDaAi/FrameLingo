@@ -34,6 +34,25 @@ function isDataImageUrl(v) {
   return typeof v === 'string' && /^data:image\//.test(v);
 }
 
+/** 把原声段落插到「## 台词原文」小节正下方；没有该小节时追加到正文末尾。 */
+function placeAudioUnderDialogue(body, audioLines = []) {
+  const base = String(body || '').replace(/\r\n?/g, '\n').trimEnd();
+  const block = (Array.isArray(audioLines) ? audioLines : []).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!block) return base;
+  if (!base) return block;
+  const lines = base.split('\n');
+  const start = lines.findIndex((line) => /^##\s+台词原文\s*$/.test(line.trim()));
+  if (start < 0) return `${base}\n\n${block}`;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const t = lines[i].trim();
+    if (/^##\s+/.test(t) || /^-{3,}$/.test(t)) { end = i; break; }
+  }
+  const before = lines.slice(0, end).join('\n').replace(/\n+$/, '');
+  const after = lines.slice(end).join('\n').replace(/^\n+/, '');
+  return after ? `${before}\n\n${block}\n\n${after}` : `${before}\n\n${block}`;
+}
+
 // 生成一条笔记的 Markdown（内嵌截图），用于导出与同步到 Android 指定的笔记文件夹
 // audioFiles：同步到笔记文件夹时随 Markdown 一起写出的原声旁路文件名（按 audioClips 顺序），浏览器下载式导出不传
 export function buildNoteMarkdown(note, imgOverride = '', opts = {}) {
@@ -46,17 +65,19 @@ export function buildNoteMarkdown(note, imgOverride = '', opts = {}) {
   if (img && !isDataImageUrl(img)) img = n.baseImage || '';
   if (img) lines.push(`![视频截图](${img.startsWith('data:') ? img : `data:image/jpeg;base64,${img.split(',')[1] || ''}`})`, '');
   if (n.tags?.length) lines.push(n.tags.map((t) => `#${t}`).join(' '), '');
-  lines.push(n.content || '', '');
+  const content = String(n.content || '').replace(/\r\n?/g, '\n').trimEnd();
   const clips = sanitizeAudioClips(n.audioClips || []);
+  const audioLines = [];
   if (clips.length) {
-    lines.push('## 原声', '');
+    audioLines.push('## 原声', '');
     clips.forEach((c, i) => {
       const label = `原声 ${i + 1}（${formatAudioClock(c.duration || Math.max(0, c.end - c.start))}）${c.text ? `：${c.text.slice(0, 80)}` : ''}`;
       const file = Array.isArray(opts.audioFiles) ? opts.audioFiles[i] : '';
-      lines.push(file ? `- [${label}](${encodeURI(file)})` : `- ${label}`);
+      audioLines.push(file ? `- [${label}](${encodeURI(file)})` : `- ${label}`);
     });
-    lines.push('');
+    audioLines.push('');
   }
+  lines.push(audioLines.length ? placeAudioUnderDialogue(content, audioLines) : content, '');
   const comments = (n.comments || []).map((c) => String(c.text || '').trim()).filter(Boolean);
   if (comments.length) {
     lines.push('## 我的批注', '');

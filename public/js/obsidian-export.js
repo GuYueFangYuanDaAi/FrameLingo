@@ -107,6 +107,28 @@ function cleanBase(s, fallback) {
   return sanitizeObsidianFilename(s, fallback, 64);
 }
 
+/**
+ * 把原声（语音）段落插到正文的「## 台词原文」小节正下方（即下一个 ## 小节 / 分隔线之前）。
+ * 没有「## 台词原文」小节时退回追加到正文末尾。纯字符串处理，供导出笔记与其它 Markdown 输出复用。
+ */
+export function placeAudioUnderDialogue(body, audioLines = []) {
+  const base = String(body || '').replace(/\r\n?/g, '\n').trimEnd();
+  const block = (Array.isArray(audioLines) ? audioLines : []).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!block) return base;
+  if (!base) return block;
+  const lines = base.split('\n');
+  const start = lines.findIndex((line) => /^##\s+台词原文\s*$/.test(line.trim()));
+  if (start < 0) return `${base}\n\n${block}`;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const t = lines[i].trim();
+    if (/^##\s+/.test(t) || /^-{3,}$/.test(t)) { end = i; break; }
+  }
+  const before = lines.slice(0, end).join('\n').replace(/\n+$/, '');
+  const after = lines.slice(end).join('\n').replace(/^\n+/, '');
+  return after ? `${before}\n\n${block}\n\n${after}` : `${before}\n\n${block}`;
+}
+
 /** 一条笔记在 Obsidian 里的 Markdown 文本。 */
 export function buildObsidianMarkdown(note, { exportedAt = Date.now(), annotatedFile = '', originalFile = '', audio = [], baseName = '', includeAssets = false } = {}) {
   const n = note || {};
@@ -146,15 +168,17 @@ export function buildObsidianMarkdown(note, { exportedAt = Date.now(), annotated
   if (includeAssets && originalFile) lines.push(`> 原图：[[${originalFile}]]`);
   lines.push('');
   const body = String(n.content || '').replace(/\r\n?/g, '\n').trimEnd();
-  if (body) lines.push(body, ''); else lines.push('_（没有正文）_', '');
+  const audioLines = [];
   if (audio.length) {
-    lines.push('## 原声', '');
+    audioLines.push('## 原声', '');
     audio.forEach((a, i) => {
-      lines.push(`### 原声 ${i + 1}（${formatAudioClock(a.duration || 0)}）`, '');
-      if (includeAssets && a.name) lines.push(`![[${a.name}]]`, '');
-      if (a.text) lines.push(String(a.text), '');
+      audioLines.push(`### 原声 ${i + 1}（${formatAudioClock(a.duration || 0)}）`, '');
+      if (includeAssets && a.name) audioLines.push(`![[${a.name}]]`, '');
+      if (a.text) audioLines.push(String(a.text), '');
     });
   }
+  const bodyWithAudio = audioLines.length ? placeAudioUnderDialogue(body, audioLines) : body;
+  if (bodyWithAudio) lines.push(bodyWithAudio, ''); else lines.push('_（没有正文）_', '');
   const comments = (Array.isArray(n.comments) ? n.comments : []).map((c) => String(c?.text ?? c ?? '').trim()).filter(Boolean);
   if (comments.length) {
     lines.push('## 我的批注', '');

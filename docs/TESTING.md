@@ -30,7 +30,7 @@ npm test          # 14 套离线端到端测试，共 139 步
 | `npm run test:embedded` | `tests/embedded-subs.mjs` | 15 |
 | `npm run test:pgs` | `tests/pgs.mjs` | 12 |
 
-最近一次全量结果（v2.4.1）：**14 套 139 步全部通过**。
+最近一次全量结果（v2.4.2）：**14 套 139 步全部通过**。
 
 ## 各套覆盖范围
 
@@ -88,7 +88,7 @@ npm test          # 14 套离线端到端测试，共 139 步
 
 ### 9. `tests/obsidian-sync.mjs`（5 步）
 
-- O1 纯模块：默认 `buildObsidianPlan` 仅笔记（仅 `.md` + 清单、无 `.assets`、无 `![[`、frontmatter `attachments: false`、保留原声台词与批注、清单 `mode: "notes"` / `assetDirs: []`）；`buildObsidianCleanupPlan` 复用同名去重规则；`includeAssets: true` 生成全部附件（批注图 / 原图 / 原声 WAV / 结构化侧车、附件字节与源一致、侧车不含二进制）；`buildObsidianPlanAsync` 与同步计划逐文件一致并多次让出；`buildObsidianZipAsync` 与同步 ZIP 字节一致；store ZIP UTF-8 / CRC32 / 目录项。
+- O1 纯模块：默认 `buildObsidianPlan` 仅笔记（仅 `.md` + 清单、无 `.assets`、无 `![[`、frontmatter `attachments: false`、保留原声台词与批注、清单 `mode: "notes"` / `assetDirs: []`）；**语音位置**——仅笔记与含附件模式下 `## 原声` 都位于 `## 台词原文` 之后、`## 生词与表达` / `## 语法与语感` 之前且 `## 我的批注` 在最后；`placeAudioUnderDialogue` 覆盖无 `## 台词原文` 回退正文末尾、遇到 `---` 分隔线、空正文边界；`buildObsidianCleanupPlan` 复用同名去重规则；`includeAssets: true` 生成全部附件（批注图 / 原图 / 原声 WAV / 结构化侧车、附件字节与源一致、侧车不含二进制）；`buildObsidianPlanAsync` 与同步计划逐文件一致并多次让出；`buildObsidianZipAsync` 与同步 ZIP 字节一致；store ZIP UTF-8 / CRC32 / 目录项。
 - O2 桌面直写（OPFS 模拟 FSA）：`#modal-obsidian` 默认复选框未勾选；首次一键导入只写 3 篇 `.md` + 清单；`#obs-progress` 进度日志包含中间百分比并停在 100%、`aria-valuenow=100`；勾选附件后写入全部文件（WAV 原字节）；点「清理已导入附件」并确认后删除 3 个 `.assets`、Markdown 刷新为无附件嵌入的轻量版本、复选框自动取消；再次导入复用授权不弹选择器。
 - O3 桌面 ZIP：默认仅笔记 ZIP（无 `.assets`、结果「仅笔记」、进度含中间值）；勾选附件后 ZIP 含批注图 / 原图 / WAV 原字节 / 侧车；Esc 关闭。
 - O4 Android 假原生桥：笔记模式入口打开；默认仅笔记导入只写 `.md` + 清单（进度含中间值）；勾选附件后含 WAV 原字节；清理调用 3 次 `deleteObsidianPath(path, true)` 递归删除 `.assets` 并刷新轻量笔记、自动回仅笔记；仅笔记 ZIP 写入已选文件夹（`application/zip` / PK 头 / 解包无 `.assets`）；返回键只关模态框并留在笔记模式。
@@ -112,7 +112,7 @@ npm test          # 14 套离线端到端测试，共 139 步
 - A6：设置开关持久化（`{autoSaveToNotes:false, autoTrim:false, quality:'standard'}`）、关闭自动保存后的手动「存入笔记」（已有笔记追加 / 新帧待附带）、关闭自动纠错按选区原样截取。
 - A7：无字幕时间轴默认前后 3.3 秒、±30 秒窗口随视频时长收敛、滑条互约与恢复默认、试听、静音选区报错。
 - A8：设置切「高音质」并持久化 `quality:'high'`；提示与结果区显示「高音质 / 立体声」；原速 1× 抓取，`sampleRate≥44100 / channels=2 / bytes>120KB`，WAV 头与 PCM 双声道 / 原采样率一致；最后恢复标准音质。截图 `audio-04-quality-pref.png`、`audio-05-high-quality-result.png`。
-- A9：JSON 备份含 `audioClips`（含 quality / sampleRate / channels），Markdown 含 `## 原声` 段（本机导出 / 文件夹链接），清空后导入还原并播放。
+- A9：JSON 备份含 `audioClips`（含 quality / sampleRate / channels），Markdown 含 `## 原声` 段（本机导出 / 文件夹链接）且位于 `## 台词原文` 下方，清空后导入还原并播放。
 
 样本说明：`voice-sample.webm` 为 320×180、12.035 秒 VP8 + Opus，仅 1.0–2.5s（440Hz）、4.0–6.0s（660Hz）、8.0–9.5s（550Hz）三段有声；`voice-sample.srt` 第 2 句字幕 `4.0–5.0s` 故意早于真实发声结束 `6.0s`，用于验证自动纠错。样本由 `scripts/make-audio-fixture.mjs` 生成（Canvas + Oscillator + MediaRecorder，再用 ffmpeg `-c copy` 重封装为有限时长）。
 

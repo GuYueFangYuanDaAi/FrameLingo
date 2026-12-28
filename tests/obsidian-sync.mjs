@@ -98,7 +98,7 @@ function notesFixture() {
   return [
     {
       id: 'fs_note_1', title: '老友记 S01E03 · 今晚的月色真美', category: '老友记', tags: ['日语', '台词'],
-      content: '## 台词原文\n\n> 今晚的月色真美。\n\n**重点**：月が綺麗 是含蓄告白。', videoName: '老友记.S01E03.webm', time: 12.5,
+      content: '## 台词原文\n\n> 今晚的月色真美。\n\n**译文**：月色真美。\n\n**重点**：月が綺麗 是含蓄告白。\n\n## 生词与表达\n\n- **月**：月亮\n\n## 语法与语感\n\n- **が**：主语标记。', videoName: '老友记.S01E03.webm', time: 12.5,
       viewCount: 18, listenCount: 5,
       baseImage: `data:image/jpeg;base64,${IMG_ORIG}`, annotatedImage: `data:image/png;base64,${IMG_ANN}`,
       audioClips: [{ id: 'clip1', text: '今夜は月が綺麗ですね', start: 10, end: 13, duration: 3, mime: 'audio/wav', dataUrl: WAV_URL, source: 'cue', createdAt: NOW, quality: 'standard', sampleRate: 16000, channels: 1 }],
@@ -252,6 +252,15 @@ async function main() {
       assert.match(md, /### 原声 1（0:03\.0）/);
       assert.match(md, /今夜は月が綺麗ですね/);
       assert.match(md, /## 我的批注\n\n1\. 月が綺麗 = 含蓄的告白/);
+      // 原声（语音）位于「## 台词原文」小节正下方、后续讲解小节之前
+      const iDialogue = md.indexOf('## 台词原文');
+      const iAudio = md.indexOf('## 原声');
+      const iVocab = md.indexOf('## 生词与表达');
+      const iGrammar = md.indexOf('## 语法与语感');
+      assert.ok(iDialogue >= 0 && iAudio > iDialogue, '原声应位于台词原文下方');
+      assert.ok(iVocab > iAudio && iGrammar > iAudio, '原声应位于台词原文之后、生词与语法之前');
+      assert.match(md.slice(iDialogue, iAudio), /今晚的月色真美[\s\S]*月が綺麗 是含蓄告白/, '台词原文内容应完整留在原声上方');
+      assert.match(md.slice(iAudio, iVocab), /### 原声 1（0:03\.0）[\s\S]*今夜は月が綺麗ですね/, '原声段应紧接在台词原文之后');
       assert.ok(!md.includes('![['), '仅笔记 Markdown 不应嵌入任何附件');
       assert.ok(!md.includes('[[老友记'), '仅笔记 Markdown 不应有原图 Wikilink');
       assert.ok(!md.includes('data:image'), 'Markdown 不应内嵌 base64 图片');
@@ -290,6 +299,11 @@ async function main() {
       assert.match(fullMd, /!\[\[老友记 S01E03 · 今晚的月色真美 - 批注\.png\]\]/);
       assert.match(fullMd, /> 原图：\[\[老友记 S01E03 · 今晚的月色真美 - 原图\.jpg\]\]/);
       assert.match(fullMd, /!\[\[老友记 S01E03 · 今晚的月色真美 - 原声1\.wav\]\]/);
+      const fiDialogue = fullMd.indexOf('## 台词原文');
+      const fiAudio = fullMd.indexOf('## 原声');
+      const fiVocab = fullMd.indexOf('## 生词与表达');
+      assert.ok(fiDialogue >= 0 && fiAudio > fiDialogue && fiAudio < fiVocab, '含附件模式原声也应位于台词原文下方、生词之前');
+      assert.match(fullMd.slice(fiAudio, fiVocab), /!\[\[老友记 S01E03 · 今晚的月色真美 - 原声1\.wav\]\]/);
       assert.ok(!fullMd.includes('data:image'));
       assert.ok(!fullMd.includes('data:audio'));
       const fullManifest = JSON.parse(full.files.find((f) => f.path === OE.OBSIDIAN_MANIFEST_NAME).data);
@@ -377,6 +391,14 @@ async function main() {
       assert.equal(OE.obsidianFolderForNote({ category: '' }), '未归类');
       assert.equal(OE.obsidianFolderForNote({ category: '老友记' }), '老友记影视');
       assert.equal(OE.obsidianFolderForNote({ category: '老友记影视' }), '老友记影视');
+
+      // 原声插入规则：没有「## 台词原文」时退回正文末尾；遇到 --- 分隔线也视为小节结束
+      const fallback = OE.placeAudioUnderDialogue('## 画面说明\n\n没有台词。\n\n## 生词与表达\n\n- x', ['## 原声', '', '### 原声 1（0:02.0）', '', '只在这里']);
+      assert.ok(fallback.indexOf('## 画面说明') < fallback.indexOf('## 原声'), '无台词原文小节时应追加在正文末尾');
+      assert.ok(fallback.endsWith('## 原声\n\n### 原声 1（0:02.0）\n\n只在这里'));
+      const beforeRule = OE.placeAudioUnderDialogue('## 台词原文\n\n> hello\n\n---\n\n**记住这一句**：hi', ['## 原声', '', '### 原声 1（0:02.0）', '', 'hello']);
+      assert.ok(beforeRule.indexOf('> hello') < beforeRule.indexOf('## 原声') && beforeRule.indexOf('## 原声') < beforeRule.indexOf('---'), '原声应插在台词原文小节结束（---）之前');
+      assert.ok(OE.placeAudioUnderDialogue('', ['## 原声', '', 'only']) === '## 原声\n\nonly', '正文为空时直接返回原声段');
     });
 
     // ============================================================
