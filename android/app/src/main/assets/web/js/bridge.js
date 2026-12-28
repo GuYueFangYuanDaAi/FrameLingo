@@ -63,6 +63,17 @@ export function writeObsidianFile(relativePath, mime, base64) {
   }
 }
 
+export function deleteObsidianPath(relativePath, recursive = true) {
+  if (!isNative() || typeof native().deleteObsidianPath !== 'function') {
+    return { ok: false, code: 'unsupported', error: '当前版本不支持清理 Obsidian 附件，请更新 APK' };
+  }
+  try {
+    return parseJsonSafe(native().deleteObsidianPath(String(relativePath || ''), Boolean(recursive)), { ok: false, error: '删除失败' });
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err) };
+  }
+}
+
 export function finishApp() {
   if (!isNative()) return;
   try { native().finishApp(); } catch { /* noop */ }

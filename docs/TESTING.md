@@ -8,7 +8,7 @@ npm test          # 14 套离线端到端测试，共 139 步
 ```
 
 - 测试在随机空闲端口启动临时 `server.mjs`，并启动本机 Mock AI 上游（`tests/mock-ai.mjs`，OpenAI 兼容，不访问外网）。
-- 使用真实无头 Chromium（`playwright-core` + 本机 Chromium）驱动完整界面与 Canvas / AudioContext / MediaRecorder / IndexedDB。
+- 使用真实无头 Chromium（`playwright-core` + 本机 Chromium）驱动完整界面与 Canvas / AudioContext / ScriptProcessor / IndexedDB。
 - 查找顺序：环境变量 `PLAYWRIGHT_CORE` / `CHROMIUM_PATH` / `FFMPEG_PATH` / `PLAYWRIGHT_BROWSERS_PATH` → 项目 `node_modules` → 全局安装位置。
 - 截图输出到 `tests/screenshots/`（已在 `.gitignore` 中忽略）；失败时会额外输出 `_*failure*.png`。
 - 单独运行：
@@ -30,7 +30,7 @@ npm test          # 14 套离线端到端测试，共 139 步
 | `npm run test:embedded` | `tests/embedded-subs.mjs` | 15 |
 | `npm run test:pgs` | `tests/pgs.mjs` | 12 |
 
-最近一次全量结果（v2.4.0）：**14 套 139 步全部通过**。
+最近一次全量结果（v2.4.1）：**14 套 139 步全部通过**。
 
 ## 各套覆盖范围
 
@@ -88,11 +88,11 @@ npm test          # 14 套离线端到端测试，共 139 步
 
 ### 9. `tests/obsidian-sync.mjs`（5 步）
 
-- O1 纯模块：`buildObsidianPlan` 平行归类文件夹 / 未归类 / 同名去重 / 每篇 `.md` + `.assets`（批注图、原图、原声、结构化侧车）/ 根清单；frontmatter / Wikilink / callout / 批注 / 台词；附件字节与源一致；store ZIP UTF-8 / CRC32 / 目录项。
-- O2 桌面直写：`#modal-obsidian`；`showDirectoryPicker` 用 OPFS 真实 `FileSystemDirectoryHandle` 模拟；首次一键导入自动选目录并写入 `vault-test/`；文件树与计划逐文件一致；再次导入不再弹选择器。
-- O3 桌面 ZIP：下载 `FrameLingo-Obsidian-YYYYMMDD-HHmm.zip`，解包校验目录 / 内容 / WAV 字节 / 结果文案。
-- O4 Android 假原生桥：笔记模式入口打开；`chooseObsidianFolder` 回调 + `writeObsidianFile` 递归写入；ZIP 写入已选文件夹（`application/zip` / PK 头）；返回键只关模态框并留在笔记模式。
-- O5 运行期无脚本错误。截图 `v240-obsidian-modal.png`、`v240-obsidian-imported.png`、`v240-obsidian-native-notes-mode.png`。
+- O1 纯模块：默认 `buildObsidianPlan` 仅笔记（仅 `.md` + 清单、无 `.assets`、无 `![[`、frontmatter `attachments: false`、保留原声台词与批注、清单 `mode: "notes"` / `assetDirs: []`）；`buildObsidianCleanupPlan` 复用同名去重规则；`includeAssets: true` 生成全部附件（批注图 / 原图 / 原声 WAV / 结构化侧车、附件字节与源一致、侧车不含二进制）；`buildObsidianPlanAsync` 与同步计划逐文件一致并多次让出；`buildObsidianZipAsync` 与同步 ZIP 字节一致；store ZIP UTF-8 / CRC32 / 目录项。
+- O2 桌面直写（OPFS 模拟 FSA）：`#modal-obsidian` 默认复选框未勾选；首次一键导入只写 3 篇 `.md` + 清单；`#obs-progress` 进度日志包含中间百分比并停在 100%、`aria-valuenow=100`；勾选附件后写入全部文件（WAV 原字节）；点「清理已导入附件」并确认后删除 3 个 `.assets`、Markdown 刷新为无附件嵌入的轻量版本、复选框自动取消；再次导入复用授权不弹选择器。
+- O3 桌面 ZIP：默认仅笔记 ZIP（无 `.assets`、结果「仅笔记」、进度含中间值）；勾选附件后 ZIP 含批注图 / 原图 / WAV 原字节 / 侧车；Esc 关闭。
+- O4 Android 假原生桥：笔记模式入口打开；默认仅笔记导入只写 `.md` + 清单（进度含中间值）；勾选附件后含 WAV 原字节；清理调用 3 次 `deleteObsidianPath(path, true)` 递归删除 `.assets` 并刷新轻量笔记、自动回仅笔记；仅笔记 ZIP 写入已选文件夹（`application/zip` / PK 头 / 解包无 `.assets`）；返回键只关模态框并留在笔记模式。
+- O5 运行期无脚本错误。截图 `v241-obsidian-modal.png`、`v241-obsidian-imported.png`、`v241-obsidian-cleaned.png`、`v241-obsidian-native-notes-mode.png`。
 
 ### 10. `tests/auto-classify.mjs`（5 步）
 

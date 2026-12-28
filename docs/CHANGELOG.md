@@ -1,6 +1,14 @@
 # 更新日志
 
-本项目遵循按版本号递增的迭代记录。当前版本 **v2.4.0**。
+本项目遵循按版本号递增的迭代记录。当前版本 **v2.4.1**。
+
+## v2.4.1（2026-12-28）— Obsidian 默认仅笔记 + 异步进度 + 一键清理附件
+
+- **默认仅笔记（轻量）**：`obsidian-export.js` 的 `buildObsidianPlan` / `buildObsidianPlanAsync` 默认 `includeAssets=false`，只写 `<归类>影视/<标题>.md` + 根 `.framelingo-export.json`，跳过 base64 解析与 `.assets/`；Markdown 保留 YAML frontmatter（新增 `attachments: false`）、来源 callout、AI 讲解、`## 原声` 台词与 `## 我的批注`，不含附件嵌入。`#modal-obsidian` 新增 `#obs-include-assets`「同时导入附件」（默认关，偏好 `fl.obsidianPrefs.v1`），勾选后恢复完整 `.assets/`（批注图、原图、原声 WAV、`结构化数据.json`，`attachments: true`）；方法 1 直写与 ZIP 均遵循该选择。
+- **异步分片 + 进度百分比**：`obsidian-export.js` 改为 generator 分步 + `buildObsidianPlanAsync` / `buildZipStoreAsync` / `buildObsidianZipAsync`；`obsidian-sync.js` 新增 `yieldToMain()`，写入 / ZIP / 清理全部 async 并在笔记、附件、文件之间让出主线程。`#obs-progress` 改为进度卡片（阶段文案 + 百分比 + `role="progressbar"` / `aria-valuenow` 进度条），完成后停在 100%；任务进行中禁用按钮与复选框、Esc / 返回 / 关闭不打断。
+- **一键清理已导入附件**：新增 `#obs-clean-btn`「清理已导入附件」与 `buildObsidianCleanupPlan`；确认后桌面 `removeEntry(..., { recursive:true })`、Android 原生 `LibraryStore.deleteObsidianPath(relativePath, true)`（`deleteDocRecursive` 递归 SAF 文档 + `NativeBridge.deleteObsidianPath` + `bridge.js` 封装）删除 `.assets` 目录，并用仅笔记计划刷新 `.md` 与清单（移除附件嵌入）、自动取消附件勾选回到仅笔记模式；结果与进度显示清理数量与刷新篇数。
+- **测试**：`tests/obsidian-sync.mjs` 仍 5 步并扩充（默认仅笔记计划 / 清理计划 / 可选附件 / 异步计划与 ZIP 字节一致、桌面仅笔记导入 + 进度中间值 + 附件 + 清理后刷新、ZIP 两种模式、Android 假桥 `deleteObsidianPath` 清理）；`npm test` 共 **14 套 139 步全部通过**。截图 `v241-obsidian-modal.png`、`v241-obsidian-imported.png`、`v241-obsidian-cleaned.png`、`v241-obsidian-native-notes-mode.png`。
+- **版本 / APK**：`2.4.1` / `versionCode 17`；UA 保持 `framelingo/2.4`、`framelingo-android/2.4`；APK 7,150,967 字节，构建时间 2026-12-28 19:36:18，SHA-256 `8aaa79695cedf6cc30341cff3e63321b358fc634c6001ec912013a3d907fc151`；`public/` 30 个文件经 `syncWebAssets` 同步并逐文件一致。
 
 ## v2.4.0（2026-12-27）— Obsidian 一键导入 + 原声加速与高音质
 

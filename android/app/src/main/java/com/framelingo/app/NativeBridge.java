@@ -110,6 +110,11 @@ public class NativeBridge {
     }
 
     @JavascriptInterface
+    public String deleteObsidianPath(String relativePath, boolean recursive) {
+        return library.deleteObsidianPath(relativePath, recursive).toString();
+    }
+
+    @JavascriptInterface
     public String getVideoSubtitles(String id) {
         return library.videoSubtitles(id);
     }

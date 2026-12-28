@@ -1,13 +1,13 @@
 // Obsidian 一键导入的纯数据逻辑（无 DOM 依赖，可在 Node 中直接测试）：
-// - 把帧语笔记整理成 Obsidian 原生结构：按视频归类文件夹平行放置 + 每篇笔记同名 .assets 附件目录
-// - Markdown 使用 YAML frontmatter + ![[Wikilink]] 嵌入批注图 / 原图 / 原声 WAV
-// - 批注图、原图、原声 WAV 与完整结构化数据 JSON（strokes / analysis / comments 等）全部保留
+// - 把帧语笔记整理成 Obsidian 原生结构：按视频归类文件夹平行放置
+// - 默认「仅笔记」：只生成轻量 Markdown（frontmatter + 正文 + 原声台词 + 批注），不写图片 / 音频附件
+// - 可选「含附件」：额外生成同名 .assets 目录（批注图、原图、原声 WAV、结构化数据 JSON）
 // - 生成 store ZIP 导入包（不依赖第三方库）
 import { sanitizeAudioClips, formatAudioClock } from './audio-clip.js';
 import { categoryFolderName, sanitizeCategory } from './note-category.js';
 import { noteGrowth } from './note-growth.js';
 
-export const OBSIDIAN_EXPORT_VERSION = 1;
+export const OBSIDIAN_EXPORT_VERSION = 2;
 export const OBSIDIAN_UNCATEGORIZED = '未归类';
 export const OBSIDIAN_FRONTMATTER_SOURCE = 'framelingo';
 export const OBSIDIAN_MANIFEST_NAME = '.framelingo-export.json';
@@ -108,7 +108,7 @@ function cleanBase(s, fallback) {
 }
 
 /** 一条笔记在 Obsidian 里的 Markdown 文本。 */
-export function buildObsidianMarkdown(note, { exportedAt = Date.now(), annotatedFile = '', originalFile = '', audio = [], baseName = '' } = {}) {
+export function buildObsidianMarkdown(note, { exportedAt = Date.now(), annotatedFile = '', originalFile = '', audio = [], baseName = '', includeAssets = false } = {}) {
   const n = note || {};
   const title = String(n.title || '未命名笔记').trim() || '未命名笔记';
   const category = sanitizeCategory(n.category);
@@ -132,17 +132,18 @@ export function buildObsidianMarkdown(note, { exportedAt = Date.now(), annotated
     `listens: ${Math.max(0, Number(n.listenCount) || 0)}`,
     `noteId: ${yamlStr(n.id || '')}`,
     `source: ${yamlStr(OBSIDIAN_FRONTMATTER_SOURCE)}`,
+    `attachments: ${includeAssets ? 'true' : 'false'}`,
     `created: ${yamlStr(iso(n.createdAt))}`,
     `updated: ${yamlStr(iso(n.updatedAt))}`,
     '---',
     '',
   ];
   const lines = [...fm, `# ${title}`, ''];
-  if (annotatedFile) lines.push(`![[${annotatedFile}]]`, '');
+  if (includeAssets && annotatedFile) lines.push(`![[${annotatedFile}]]`, '');
   lines.push('> [!info] 来源');
   lines.push(`> 视频：${n.videoName || '本地视频'}`);
   lines.push(`> 归类：${category || OBSIDIAN_UNCATEGORIZED} · 时间：${formatClock(n.time || 0)}`);
-  if (originalFile) lines.push(`> 原图：[[${originalFile}]]`);
+  if (includeAssets && originalFile) lines.push(`> 原图：[[${originalFile}]]`);
   lines.push('');
   const body = String(n.content || '').replace(/\r\n?/g, '\n').trimEnd();
   if (body) lines.push(body, ''); else lines.push('_（没有正文）_', '');
@@ -150,7 +151,7 @@ export function buildObsidianMarkdown(note, { exportedAt = Date.now(), annotated
     lines.push('## 原声', '');
     audio.forEach((a, i) => {
       lines.push(`### 原声 ${i + 1}（${formatAudioClock(a.duration || 0)}）`, '');
-      lines.push(`![[${a.name}]]`, '');
+      if (includeAssets && a.name) lines.push(`![[${a.name}]]`, '');
       if (a.text) lines.push(String(a.text), '');
     });
   }
@@ -180,13 +181,7 @@ function sidecarFor(note, { exportedAt, mdPath, annotatedFile, originalFile, aud
   };
 }
 
-/**
- * 生成完整的 Obsidian 导出计划（全部在内存里）：
- * files: [{ path, kind, mime, data: string | Uint8Array }]
- *   kind: markdown | image | audio | sidecar | manifest
- */
-export function buildObsidianPlan(notes, { exportedAt = Date.now() } = {}) {
-  const list = (Array.isArray(notes) ? notes : []).filter((n) => n && typeof n === 'object');
+function resolveNoteEntries(list) {
   const baseByNote = new Map();
   const usedByFolder = new Map();
   list.forEach((n, idx) => {
@@ -204,80 +199,187 @@ export function buildObsidianPlan(notes, { exportedAt = Date.now() } = {}) {
     usedByFolder.set(folder, used);
     baseByNote.set(n, { folder, base });
   });
+  return list.map((n, idx) => ({ note: n, ...baseByNote.get(n), idx }));
+}
 
+/**
+ * 单条笔记要写入的文件（generator：每遇到重活 yield 一次，同步 / 异步导出共用同一套命名与内容）。
+ * 默认仅笔记：只生成 Markdown；includeAssets=true 时额外解析 base64 附件并生成 .assets 目录。
+ */
+function* buildNoteFileSteps(n, folder, base, { exportedAt, includeAssets }) {
   const files = [];
-  const folders = new Set();
+  const assetDir = `${base}.assets`;
+  const mdPath = `${folder}/${base}.md`;
+  const assetPath = (name) => `${folder}/${assetDir}/${name}`;
   let assetCount = 0;
-  let totalBytes = 0;
-  const pushFile = (path, kind, mime, data) => {
-    const bytesLen = typeof data === 'string' ? enc.encode(data).length : (data?.byteLength || data?.length || 0);
-    totalBytes += bytesLen;
-    files.push({ path, kind, mime, data });
-  };
+  let annotatedFile = '';
+  let originalFile = '';
+  const audio = [];
 
-  for (const n of list) {
-    const { folder, base } = baseByNote.get(n);
-    if (!folder) continue;
-    folders.add(folder);
-    const assetDir = `${base}.assets`;
-    folders.add(`${folder}/${assetDir}`);
-    const mdPath = `${folder}/${base}.md`;
-    const assetPath = (name) => `${folder}/${assetDir}/${name}`;
-
+  if (includeAssets) {
     // 批注图（优先）与原图：都以独立附件写入，Markdown 内嵌批注图并链接原图
-    let annotatedFile = '';
     const ann = parseDataUrl(n.annotatedImage || n.baseImage || '');
     if (ann && ann.mime.startsWith('image/')) {
       annotatedFile = `${base} - 批注.${mimeExt(ann.mime, 'jpg')}`;
-      pushFile(assetPath(annotatedFile), 'image', ann.mime, ann.bytes);
+      files.push({ path: assetPath(annotatedFile), kind: 'image', mime: ann.mime, data: ann.bytes });
       assetCount += 1;
     }
-    let originalFile = '';
+    yield;
     const orig = parseDataUrl(n.baseImage || '');
     if (orig && orig.mime.startsWith('image/')) {
       originalFile = `${base} - 原图.${mimeExt(orig.mime, 'jpg')}`;
-      pushFile(assetPath(originalFile), 'image', orig.mime, orig.bytes);
+      files.push({ path: assetPath(originalFile), kind: 'image', mime: orig.mime, data: orig.bytes });
       assetCount += 1;
     }
+    yield;
 
     // 原声 WAV（以及旧笔记里可能的 webm/mp4 原声）
-    const audio = [];
     const clips = sanitizeAudioClips(n.audioClips || []);
-    clips.forEach((clip, i) => {
+    for (let i = 0; i < clips.length; i += 1) {
+      const clip = clips[i];
       const parsed = parseDataUrl(clip.dataUrl || '');
-      if (!parsed || !parsed.mime.startsWith('audio/')) return;
-      const ext = mimeExt(parsed.mime, 'wav');
-      const name = `${base} - 原声${i + 1}.${ext}`;
-      const path = assetPath(name);
-      pushFile(path, 'audio', parsed.mime, parsed.bytes);
-      assetCount += 1;
+      if (parsed && parsed.mime.startsWith('audio/')) {
+        const ext = mimeExt(parsed.mime, 'wav');
+        const name = `${base} - 原声${i + 1}.${ext}`;
+        const path = assetPath(name);
+        files.push({ path, kind: 'audio', mime: parsed.mime, data: parsed.bytes });
+        assetCount += 1;
+        audio.push({
+          index: i + 1, name, path, mime: parsed.mime, bytes: parsed.bytes.length,
+          duration: Number(clip.duration) || Math.max(0, (Number(clip.end) || 0) - (Number(clip.start) || 0)),
+          start: Number(clip.start) || 0, end: Number(clip.end) || 0,
+          text: clip.text || '', source: clip.source || 'manual',
+        });
+      }
+      yield;
+    }
+  } else {
+    // 仅笔记：不解析 base64、不读图片 / 音频二进制，只提取原声时长与台词文本
+    const rawClips = Array.isArray(n.audioClips) ? n.audioClips.slice(0, 6) : [];
+    rawClips.forEach((clip, i) => {
+      if (!clip || typeof clip !== 'object') return;
+      const dataUrl = typeof clip.dataUrl === 'string' ? clip.dataUrl : '';
+      if (!dataUrl.startsWith('data:audio/')) return;
+      const start = Math.max(0, Number(clip.start) || 0);
+      const end = Math.max(start, Number(clip.end) || start);
+      const duration = Math.max(0, Math.min(600, Number(clip.duration) || (end - start)));
+      if (duration <= 0 && dataUrl.length < 200) return;
       audio.push({
-        index: i + 1, name, path, mime: parsed.mime, bytes: parsed.bytes.length,
-        duration: Number(clip.duration) || Math.max(0, (Number(clip.end) || 0) - (Number(clip.start) || 0)),
-        start: Number(clip.start) || 0, end: Number(clip.end) || 0,
-        text: clip.text || '', source: clip.source || 'manual',
+        index: i + 1, name: '', path: '', mime: '', bytes: 0,
+        duration, start, end,
+        text: String(clip.text || '').replace(/\s+/g, ' ').trim().slice(0, 600),
+        source: clip.source === 'cue' ? 'cue' : 'manual',
       });
     });
+  }
 
-    const markdown = buildObsidianMarkdown(n, { exportedAt, annotatedFile, originalFile, audio, baseName: base });
-    pushFile(mdPath, 'markdown', 'text/markdown', markdown);
+  const markdown = buildObsidianMarkdown(n, { exportedAt, annotatedFile, originalFile, audio, baseName: base, includeAssets });
+  files.push({ path: mdPath, kind: 'markdown', mime: 'text/markdown', data: markdown });
 
+  if (includeAssets) {
     // 完整结构化侧车（原始 strokes / analysis / comments / 计数等，二进制字段只保留文件名）
     const sidecar = sidecarFor(n, {
       exportedAt, mdPath, annotatedFile: annotatedFile ? assetPath(annotatedFile) : '', originalFile: originalFile ? assetPath(originalFile) : '', audio,
     });
-    pushFile(`${folder}/${assetDir}/结构化数据.json`, 'sidecar', 'application/json', JSON.stringify(sidecar, null, 2));
+    files.push({ path: `${folder}/${assetDir}/结构化数据.json`, kind: 'sidecar', mime: 'application/json', data: JSON.stringify(sidecar, null, 2) });
   }
 
+  return {
+    files,
+    folders: includeAssets ? [folder, `${folder}/${assetDir}`] : [folder],
+    assetCount,
+  };
+}
+
+function createPlanCtx(notes, { exportedAt, includeAssets }) {
+  const list = (Array.isArray(notes) ? notes : []).filter((n) => n && typeof n === 'object');
+  return {
+    list,
+    entries: resolveNoteEntries(list),
+    files: [],
+    folders: new Set(),
+    assetCount: 0,
+    totalBytes: 0,
+    exportedAt,
+    includeAssets: Boolean(includeAssets),
+  };
+}
+
+function pushPlanFile(ctx, f) {
+  const bytesLen = typeof f.data === 'string' ? enc.encode(f.data).length : (f.data?.byteLength || f.data?.length || 0);
+  ctx.totalBytes += bytesLen;
+  ctx.files.push(f);
+}
+
+function applyNoteResult(ctx, result) {
+  for (const folder of result.folders) ctx.folders.add(folder);
+  for (const f of result.files) pushPlanFile(ctx, f);
+  ctx.assetCount += result.assetCount;
+}
+
+function finalizePlan(ctx) {
+  const folders = [...ctx.folders].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const assetDirs = ctx.includeAssets ? ctx.entries.map((e) => `${e.folder}/${e.base}.assets`) : [];
+  const mode = ctx.includeAssets ? 'full' : 'notes';
   const manifest = {
     app: 'FrameLingo', kind: 'obsidian-export', version: OBSIDIAN_EXPORT_VERSION,
-    exportedAt: new Date(exportedAt).toISOString(), noteCount: list.length, assetCount,
-    folders: [...folders].sort((a, b) => a.localeCompare(b, 'zh-CN')),
+    mode, includeAssets: ctx.includeAssets,
+    exportedAt: new Date(ctx.exportedAt).toISOString(), noteCount: ctx.list.length, assetCount: ctx.assetCount,
+    assetDirs, folders,
   };
-  pushFile(OBSIDIAN_MANIFEST_NAME, 'manifest', 'application/json', JSON.stringify(manifest, null, 2));
+  pushPlanFile(ctx, { path: OBSIDIAN_MANIFEST_NAME, kind: 'manifest', mime: 'application/json', data: JSON.stringify(manifest, null, 2) });
   return {
-    exportedAt, noteCount: list.length, assetCount, totalBytes, folders: [...folders].sort((a, b) => a.localeCompare(b, 'zh-CN')), files,
+    exportedAt: ctx.exportedAt, mode, includeAssets: ctx.includeAssets,
+    noteCount: ctx.list.length, assetCount: ctx.assetCount, totalBytes: ctx.totalBytes, folders, assetDirs, files: ctx.files,
   };
+}
+
+/**
+ * 生成完整的 Obsidian 导出计划（全部在内存里）：
+ * files: [{ path, kind, mime, data: string | Uint8Array }]
+ *   kind: markdown | image | audio | sidecar | manifest
+ * 默认 includeAssets=false（仅笔记）；设 true 才解析并附带图片 / 原声 / 结构化数据。
+ */
+export function buildObsidianPlan(notes, { exportedAt = Date.now(), includeAssets = false } = {}) {
+  const ctx = createPlanCtx(notes, { exportedAt, includeAssets });
+  for (const entry of ctx.entries) {
+    const gen = buildNoteFileSteps(entry.note, entry.folder, entry.base, { exportedAt, includeAssets: ctx.includeAssets });
+    let r = gen.next();
+    while (!r.done) r = gen.next();
+    applyNoteResult(ctx, r.value);
+  }
+  return finalizePlan(ctx);
+}
+
+/**
+ * 异步分片版导出计划：每条笔记之间（以及每个附件之间）让出主线程，并回调 onProgress(done, total, title)。
+ * 结果与 buildObsidianPlan(notes, { exportedAt, includeAssets }) 完全一致。
+ */
+export async function buildObsidianPlanAsync(notes, { exportedAt = Date.now(), includeAssets = false, onProgress = null, yieldFn = null } = {}) {
+  const ctx = createPlanCtx(notes, { exportedAt, includeAssets });
+  const total = ctx.entries.length;
+  for (let i = 0; i < total; i += 1) {
+    const entry = ctx.entries[i];
+    if (i > 0 && yieldFn) await yieldFn();
+    const gen = buildNoteFileSteps(entry.note, entry.folder, entry.base, { exportedAt, includeAssets: ctx.includeAssets });
+    let r = gen.next();
+    while (!r.done) {
+      if (yieldFn) await yieldFn();
+      r = gen.next();
+    }
+    applyNoteResult(ctx, r.value);
+    if (onProgress) { try { onProgress(i + 1, total, String(entry.note.title || entry.base)); } catch { /* noop */ } }
+    if (yieldFn) await yieldFn();
+  }
+  return finalizePlan(ctx);
+}
+
+/** 清理计划：列出当前笔记在目标目录里对应的 .assets 附件目录（与导出使用同一套命名 / 去重规则）。 */
+export function buildObsidianCleanupPlan(notes) {
+  const list = (Array.isArray(notes) ? notes : []).filter((n) => n && typeof n === 'object');
+  const entries = resolveNoteEntries(list);
+  const assetDirs = [...new Set(entries.map((e) => `${e.folder}/${e.base}.assets`))];
+  return { noteCount: list.length, assetDirs };
 }
 
 export function obsidianZipName(now = Date.now()) {
@@ -379,8 +481,81 @@ export function buildZipStore(entries, when = Date.now()) {
   return out;
 }
 
-/** 把导出计划变成 ZIP 条目（含显式目录项）。 */
-export function planToZipEntries(plan, when = Date.now()) {
+/** 异步分片版 store ZIP：与 buildZipStore 字节一致，每个条目后让出主线程并回调 onProgress。 */
+export async function buildZipStoreAsync(entries, when = Date.now(), { onProgress = null, yieldFn = null } = {}) {
+  const dt = dosDateTime(new Date(when));
+  const list = (Array.isArray(entries) ? entries : []).filter((e) => String(e?.path || '').replace(/\\/g, '/').replace(/^\/+/, ''));
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  const total = list.length;
+  for (let idx = 0; idx < total; idx += 1) {
+    const e = list[idx];
+    const path = String(e?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const bytes = typeof e.data === 'string' ? enc.encode(e.data) : (e.data instanceof Uint8Array ? e.data : new Uint8Array(e.data || []));
+    const name = enc.encode(path);
+    const isDir = path.endsWith('/');
+    const crc = isDir ? 0 : crc32(bytes);
+    const size = isDir ? 0 : bytes.length;
+    const local = new Uint8Array(30 + name.length + size);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, dt.time, true);
+    lv.setUint16(12, dt.date, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, size, true);
+    lv.setUint32(22, size, true);
+    lv.setUint16(26, name.length, true);
+    lv.setUint16(28, 0, true);
+    local.set(name, 30);
+    if (size) local.set(bytes, 30 + name.length);
+    locals.push(local);
+
+    const central = new Uint8Array(46 + name.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, dt.time, true);
+    cv.setUint16(14, dt.date, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, size, true);
+    cv.setUint32(24, size, true);
+    cv.setUint16(28, name.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, isDir ? 0x10 : 0, true);
+    cv.setUint32(42, offset, true);
+    central.set(name, 46);
+    centrals.push(central);
+    offset += local.length;
+
+    if (onProgress) { try { onProgress(idx + 1, total, path); } catch { /* noop */ } }
+    if (yieldFn) await yieldFn();
+  }
+  const centralSize = centrals.reduce((s, c) => s + c.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, centrals.length, true);
+  ev.setUint16(10, centrals.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  const out = new Uint8Array(offset + centralSize + 22);
+  let pos = 0;
+  for (const part of [...locals, ...centrals, eocd]) { out.set(part, pos); pos += part.length; }
+  return out;
+}
+
+/** 把导出计划展开成 ZIP 条目（含显式目录项，目录在前）。 */
+export function planToZipList(plan) {
   const dirs = new Set();
   const list = [];
   for (const f of plan.files || []) {
@@ -388,14 +563,20 @@ export function planToZipEntries(plan, when = Date.now()) {
     for (let i = 1; i < parts.length; i += 1) dirs.add(`${parts.slice(0, i).join('/')}/`);
   }
   for (const d of [...dirs].sort()) list.push({ path: d, data: new Uint8Array(0) });
-  for (const f of plan.files || []) {
-    const data = typeof f.data === 'string' ? f.data : f.data;
-    list.push({ path: f.path, data });
-  }
+  for (const f of plan.files || []) list.push({ path: f.path, data: f.data });
   list.sort((a, b) => (a.path.endsWith('/') === b.path.endsWith('/') ? 0 : (a.path.endsWith('/') ? -1 : 1)));
-  return buildZipStore(list, when);
+  return list;
+}
+
+/** 把导出计划变成 ZIP 字节（store，同步）。 */
+export function planToZipEntries(plan, when = Date.now()) {
+  return buildZipStore(planToZipList(plan), when);
 }
 
 export function buildObsidianZip(plan, when = plan?.exportedAt || Date.now()) {
   return planToZipEntries(plan, when);
+}
+
+export async function buildObsidianZipAsync(plan, { when = plan?.exportedAt || Date.now(), onProgress = null, yieldFn = null } = {}) {
+  return buildZipStoreAsync(planToZipList(plan), when, { onProgress, yieldFn });
 }

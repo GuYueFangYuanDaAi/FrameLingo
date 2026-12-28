@@ -1007,7 +1007,7 @@
     <header class="sheet-head">
       <div>
         <h2 id="obsidian-title">导入 Obsidian</h2>
-        <p>按视频归类文件夹平行导入，完整保留 Markdown、批注图、原图与原声。</p>
+        <p>默认只写入轻量 Markdown 笔记；需要图片与原声时再勾选附件。</p>
       </div>
       <button class="icon-close" type="button" data-close="obsidian" aria-label="关闭 Obsidian 导入"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </header>
@@ -1024,14 +1024,31 @@
         </div>
       </section>
       <section class="obs-card">
+        <span class="obs-label">导入内容</span>
+        <label class="obs-option" for="obs-include-assets">
+          <input id="obs-include-assets" type="checkbox">
+          <span class="obs-option-text">
+            <b>同时导入附件（批注图 / 原图 / 原声 / 结构化数据）</b>
+            <small>默认关闭：只生成 <code>.md</code> 笔记，不额外占用图片与音频空间。</small>
+          </span>
+        </label>
+        <p class="obs-hint" id="obs-format-hint">目录结构：<code>&lt;归类&gt;影视/</code>（未归类 → <code>未归类/</code>）平行排列；默认每篇只生成轻量 <code>.md</code> 笔记。</p>
+      </section>
+      <section class="obs-card">
         <span class="obs-label">导入方式</span>
         <div class="obs-actions">
           <button id="obs-import-btn" class="btn btn-primary" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7.5 11.5L12 16l4.5-4.5"/><path d="M4 16v2.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V16"/></svg><span>一键导入 Obsidian</span></button>
           <button id="obs-zip-btn" class="btn btn-ghost" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12A1.5 1.5 0 0119.5 5v14A1.5 1.5 0 0118 20.5H6A1.5 1.5 0 014.5 19V5A1.5 1.5 0 016 3.5z"/><path d="M10 3.5v3M14 3.5v3M10 6.5v3M14 6.5v3M10 9.5v3M14 9.5v3M12 13v4"/></svg><span>导出 ZIP 导入包</span></button>
         </div>
-        <p class="obs-hint">目录结构：<code>&lt;归类&gt;影视/</code>（未归类 → <code>未归类/</code>）平行排列；每篇笔记含 <code>.md</code>、<code>.assets/</code>（批注图、原图、原声 WAV 与结构化数据 JSON）。</p>
+        <div class="obs-maintenance">
+          <button id="obs-clean-btn" class="btn btn-ghost sm" type="button">清理已导入附件</button>
+          <small>删除帧语在目标文件夹生成的 <code>.assets/</code> 附件目录（批注图 / 原图 / 原声 / 结构化数据），保留 Markdown 笔记。</small>
+        </div>
       </section>
-      <div id="obs-progress" class="obs-progress hidden" role="status" aria-live="polite"></div>
+      <div id="obs-progress" class="obs-progress hidden" role="status" aria-live="polite">
+        <div class="obs-progress-head"><span id="obs-progress-text">准备导入…</span><span id="obs-progress-pct">0%</span></div>
+        <div id="obs-progress-track" class="obs-progress-track" role="progressbar" aria-label="Obsidian 导入进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="obs-progress-fill" class="obs-progress-fill"></div></div>
+      </div>
       <div id="obs-result" class="obs-result hidden" role="status" aria-live="polite"></div>
     </div>
   </div>

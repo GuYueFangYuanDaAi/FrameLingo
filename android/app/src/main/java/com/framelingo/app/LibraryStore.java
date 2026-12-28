@@ -703,6 +703,103 @@ public class LibraryStore {
         }
     }
 
+    /** Obsidian 清理：删除相对路径对应的文件或目录；recursive=true 时递归删除整个附件目录。 */
+    public JSONObject deleteObsidianPath(String relativePath, boolean recursive) {
+        synchronized (lock) {
+            Uri tree = getObsidianTree();
+            if (tree == null) return fail("no-folder", "还没有指定 Obsidian 文件夹");
+            if (!hasPermission(tree, true)) return fail("permission", "Obsidian 文件夹的权限已失效，请重新选择文件夹");
+            String rel = relativePath == null ? "" : relativePath.replace('\\', '/').replaceAll("^/+|/+$", "");
+            String[] parts = rel.split("/");
+            if (parts.length == 0) return fail("bad-path", "路径为空");
+            for (String p : parts) {
+                if (p == null || p.isEmpty() || p.equals(".") || p.equals("..")) return fail("bad-path", "路径不合法");
+            }
+            try {
+                Uri parent = rootDocUri(tree);
+                for (int i = 0; i < parts.length - 1; i += 1) {
+                    String seg = cleanObsidianSegment(parts[i], true);
+                    if (seg.isEmpty()) return fail("bad-path", "文件夹名不合法");
+                    Uri next = findChild(tree, parent, seg, true);
+                    if (next == null) return notFound(rel);
+                    parent = next;
+                }
+                String name = cleanObsidianSegment(parts[parts.length - 1], false);
+                if (name.isEmpty()) return fail("bad-path", "文件名不合法");
+                Uri target = findChild(tree, parent, name, false);
+                if (target == null) return notFound(rel);
+                int removed;
+                if (recursive) {
+                    removed = deleteDocRecursive(tree, target);
+                } else {
+                    boolean ok = DocumentsContract.deleteDocument(resolver, target);
+                    if (!ok) return fail("delete-failed", "无法删除：" + name);
+                    removed = 1;
+                }
+                JSONObject out = new JSONObject();
+                out.put("ok", true);
+                out.put("path", rel);
+                out.put("removed", removed);
+                return out;
+            } catch (SecurityException se) {
+                return fail("permission", "没有写入 Obsidian 文件夹的权限，请重新选择文件夹");
+            } catch (Exception e) {
+                return fail("delete-failed", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            }
+        }
+    }
+
+    private static JSONObject notFound(String rel) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ok", false);
+            o.put("code", "not-found");
+            o.put("path", rel == null ? "" : rel);
+            o.put("error", "未找到");
+        } catch (Exception ignored) { /* ignore */ }
+        return o;
+    }
+
+    private String docMime(Uri doc) {
+        Cursor c = null;
+        try {
+            c = resolver.query(doc, new String[]{DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null);
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) { /* ignore */ } finally {
+            if (c != null) { try { c.close(); } catch (Exception ignored) { /* ignore */ } }
+        }
+        return null;
+    }
+
+    /** 递归删除 SAF 文档目录 / 文件，返回删除的文档数量。 */
+    private int deleteDocRecursive(Uri tree, Uri doc) throws Exception {
+        int removed = 0;
+        if (DocumentsContract.Document.MIME_TYPE_DIR.equals(docMime(doc))) {
+            String docId = DocumentsContract.getDocumentId(doc);
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId);
+            List<String> childIds = new ArrayList<>();
+            Cursor c = null;
+            try {
+                c = resolver.query(children, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID}, null, null, null);
+                if (c != null) {
+                    while (c.moveToNext()) {
+                        String id = c.getString(0);
+                        if (id != null && !id.isEmpty()) childIds.add(id);
+                    }
+                }
+            } finally {
+                if (c != null) { try { c.close(); } catch (Exception ignored) { /* ignore */ } }
+            }
+            for (String id : childIds) {
+                Uri child = DocumentsContract.buildDocumentUriUsingTree(tree, id);
+                removed += deleteDocRecursive(tree, child);
+            }
+        }
+        boolean ok = DocumentsContract.deleteDocument(resolver, doc);
+        if (!ok) throw new IllegalStateException("无法删除附件");
+        return removed + 1;
+    }
+
     /** Obsidian 相对路径每一段的安全清理（保留中文 / 空格 / 扩展名）。 */
     private static String cleanObsidianSegment(String raw, boolean dir) {
         String s = raw == null ? "" : raw;

@@ -1,4 +1,5 @@
-// v2.4 Obsidian 导入测试（纯模块 + 桌面直写 OPFS 模拟目录 + ZIP 导入包 + Android 假原生桥）
+// v2.4.1 Obsidian 导入测试（默认仅笔记 + 可选附件 + 异步进度 + 一键清理附件）
+// 覆盖：纯模块 / 异步分片计划与 ZIP / 桌面 OPFS 直写 + 清理 / 桌面 ZIP / Android 假原生桥 + 清理
 // 运行：node tests/obsidian-sync.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -86,6 +87,12 @@ const WAV_BYTES = new Uint8Array(AC.encodeWavPcm16(WAV_SAMPLES, 16000));
 const WAV_B64 = Buffer.from(WAV_BYTES).toString('base64');
 const WAV_URL = `data:audio/wav;base64,${WAV_B64}`;
 const NOW = 1790000000000;
+const MD1 = '老友记影视/老友记 S01E03 · 今晚的月色真美.md';
+const ASSET1 = '老友记影视/老友记 S01E03 · 今晚的月色真美.assets';
+const ANN_PATH = `${ASSET1}/老友记 S01E03 · 今晚的月色真美 - 批注.png`;
+const ORIG_PATH = `${ASSET1}/老友记 S01E03 · 今晚的月色真美 - 原图.jpg`;
+const WAV_PATH = `${ASSET1}/老友记 S01E03 · 今晚的月色真美 - 原声1.wav`;
+const SIDECAR_PATH = `${ASSET1}/结构化数据.json`;
 
 function notesFixture() {
   return [
@@ -184,39 +191,47 @@ async function main() {
     }
     return walk(dir, '', {});
   }, folder);
+  const startProgressLog = (page) => page.evaluate(() => {
+    window.__obsProgressLog = [];
+    const el = document.querySelector('#obs-progress-pct');
+    window.__obsProgressRec = () => {
+      const v = (el?.textContent || '').trim();
+      if (v && window.__obsProgressLog.at(-1) !== v) window.__obsProgressLog.push(v);
+    };
+    window.__obsProgressRec();
+    window.__obsProgressObs = new MutationObserver(window.__obsProgressRec);
+    if (el) window.__obsProgressObs.observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  const readProgressLog = (page) => page.evaluate(() => window.__obsProgressLog || []);
+  const clearToasts = (page) => page.evaluate(() => { const host = document.querySelector('#toasts'); if (host) host.innerHTML = ''; });
 
   try {
     // ============================================================
-    await step('O1 纯模块：按视频归类平行建文件夹、同名笔记去重、Markdown frontmatter + Wikilink、批注图/原图/原声/结构化数据齐全、store ZIP 含 UTF-8 路径与正确 CRC', async () => {
+    await step('O1 纯模块：默认仅笔记（无附件、无 base64）、可选含附件、清理计划、异步分片计划与 ZIP', async () => {
       const notes = [
         ...notesFixture(),
         { ...notesFixture()[0], id: 'fs_note_dup', title: '老友记 S01E03 · 今晚的月色真美', updatedAt: NOW - 1000 },
       ];
+
+      // ---- 默认：仅笔记 ----
       const plan = OE.buildObsidianPlan(notes, { exportedAt: NOW });
       assert.equal(plan.noteCount, 4);
+      assert.equal(plan.mode, 'notes');
+      assert.equal(plan.includeAssets, false);
+      assert.equal(plan.assetCount, 0);
+      const paths = plan.files.map((f) => f.path);
+      assert.equal(paths.length, 5, '仅笔记：4 篇 .md + 1 份清单，不应有附件');
+      assert.deepEqual([...paths].sort(), [OE.OBSIDIAN_MANIFEST_NAME, MD1, '另一部剧影视/另一部剧 第一集.md', '未归类/未归类笔记.md', paths.find((p) => /老友记影视\/今晚的月色真美 \(.+\)\.md$/.test(p) || /老友记影视\/老友记 S01E03 · 今晚的月色真美 \(.+\)\.md$/.test(p))].sort());
+      assert.ok(!paths.some((p) => p.includes('.assets')), '默认不应生成 .assets');
       assert.ok(plan.folders.includes('老友记影视'));
       assert.ok(plan.folders.includes('另一部剧影视'));
       assert.ok(plan.folders.includes('未归类'));
-      const paths = plan.files.map((f) => f.path);
-      const md1 = '老友记影视/老友记 S01E03 · 今晚的月色真美.md';
-      assert.ok(paths.includes(md1));
-      assert.ok(paths.some((p) => p.startsWith('老友记影视/老友记 S01E03 · 今晚的月色真美.assets/') && p.endsWith(' - 批注.png')));
-      assert.ok(paths.some((p) => p.endsWith(' - 原图.jpg')));
-      assert.ok(paths.some((p) => p.endsWith(' - 原声1.wav')));
-      assert.ok(paths.some((p) => p.endsWith('.assets/结构化数据.json')));
-      // 同名不同视频笔记：生成带短 id 的独立文件，不互相覆盖
+      assert.ok(!plan.folders.some((f) => f.includes('.assets')));
       const dupPaths = paths.filter((p) => p.startsWith('老友记影视/') && p.endsWith('.md'));
       assert.equal(dupPaths.length, 2, `同名笔记应各有一个 md：${JSON.stringify(dupPaths)}`);
-      assert.notEqual(dupPaths[0], dupPaths[1]);
       assert.ok(dupPaths.some((p) => /今晚的月色真美 \(.+\)\.md$/.test(p)), `重名应追加短 id：${JSON.stringify(dupPaths)}`);
-      assert.ok(paths.includes('未归类/未归类笔记.md'));
-      assert.ok(paths.includes(OE.OBSIDIAN_MANIFEST_NAME));
-      assert.equal(plan.assetCount, 3 + 2 + 2 + 3, '4 篇：每篇 2 图；第 1 / 第 4 篇各 +1 原声');
 
-      const mdFile = plan.files.find((f) => f.path === md1);
-      assert.equal(mdFile.kind, 'markdown');
-      assert.equal(mdFile.mime, 'text/markdown');
-      const md = mdFile.data;
+      const md = plan.files.find((f) => f.path === MD1).data;
       assert.match(md, /^---\n/);
       assert.match(md, /title: "老友记 S01E03 · 今晚的月色真美"/);
       assert.match(md, /tags: \["FrameLingo", "老友记", "日语", "台词"\]/);
@@ -228,25 +243,69 @@ async function main() {
       assert.match(md, /listens: 5/);
       assert.match(md, /noteId: "fs_note_1"/);
       assert.match(md, /source: "framelingo"/);
-      assert.match(md, /!\[\[老友记 S01E03 · 今晚的月色真美 - 批注\.png\]\]/);
-      assert.match(md, /> 原图：\[\[老友记 S01E03 · 今晚的月色真美 - 原图\.jpg\]\]/);
+      assert.match(md, /attachments: false/);
+      assert.match(md, /> \[!info\] 来源/);
+      assert.match(md, /> 归类：老友记 · 时间：00:12/);
       assert.match(md, /## 台词原文/);
       assert.match(md, /月が綺麗 是含蓄告白/);
+      assert.match(md, /## 原声/);
       assert.match(md, /### 原声 1（0:03\.0）/);
-      assert.match(md, /!\[\[老友记 S01E03 · 今晚的月色真美 - 原声1\.wav\]\]/);
       assert.match(md, /今夜は月が綺麗ですね/);
       assert.match(md, /## 我的批注\n\n1\. 月が綺麗 = 含蓄的告白/);
-      assert.ok(!md.includes('data:image'), 'Markdown 不应再内嵌 base64 图片');
-      assert.ok(!md.includes('data:audio'), 'Markdown 不应再内嵌 base64 音频');
+      assert.ok(!md.includes('![['), '仅笔记 Markdown 不应嵌入任何附件');
+      assert.ok(!md.includes('[[老友记'), '仅笔记 Markdown 不应有原图 Wikilink');
+      assert.ok(!md.includes('data:image'), 'Markdown 不应内嵌 base64 图片');
+      assert.ok(!md.includes('data:audio'), 'Markdown 不应内嵌 base64 音频');
+
+      const manifest = JSON.parse(plan.files.find((f) => f.path === OE.OBSIDIAN_MANIFEST_NAME).data);
+      assert.equal(manifest.mode, 'notes');
+      assert.equal(manifest.includeAssets, false);
+      assert.equal(manifest.assetCount, 0);
+      assert.deepEqual(manifest.assetDirs, []);
+      assert.equal(manifest.noteCount, 4);
+
+      // ---- 清理计划（与导出 / 去重命名一致）----
+      const cleanup = OE.buildObsidianCleanupPlan(notes);
+      assert.equal(cleanup.noteCount, 4);
+      assert.equal(cleanup.assetDirs.length, 4);
+      assert.ok(cleanup.assetDirs.includes(ASSET1));
+      assert.ok(cleanup.assetDirs.includes('未归类/未归类笔记.assets'));
+      assert.ok(cleanup.assetDirs.some((d) => /今晚的月色真美 \(.+\)\.assets$/.test(d)), `重名清理路径应带短 id：${JSON.stringify(cleanup.assetDirs)}`);
+
+      // ---- 可选：含附件 ----
+      const full = OE.buildObsidianPlan(notes, { exportedAt: NOW, includeAssets: true });
+      assert.equal(full.mode, 'full');
+      assert.equal(full.includeAssets, true);
+      assert.equal(full.assetCount, 3 + 2 + 2 + 3, '4 篇：每篇 2 图；第 1 / 第 4 篇各 +1 原声');
+      const fpaths = full.files.map((f) => f.path);
+      assert.ok(fpaths.includes(MD1));
+      assert.ok(fpaths.includes(ANN_PATH));
+      assert.ok(fpaths.includes(ORIG_PATH));
+      assert.ok(fpaths.includes(WAV_PATH));
+      assert.ok(fpaths.includes(SIDECAR_PATH));
+      assert.ok(fpaths.includes(OE.OBSIDIAN_MANIFEST_NAME));
+      assert.equal(full.files.length, 4 + 10 + 4 + 1, '4 篇笔记 + 10 个图片/原声附件 + 4 份侧车 + 清单');
+      const fullMd = full.files.find((f) => f.path === MD1).data;
+      assert.match(fullMd, /attachments: true/);
+      assert.match(fullMd, /!\[\[老友记 S01E03 · 今晚的月色真美 - 批注\.png\]\]/);
+      assert.match(fullMd, /> 原图：\[\[老友记 S01E03 · 今晚的月色真美 - 原图\.jpg\]\]/);
+      assert.match(fullMd, /!\[\[老友记 S01E03 · 今晚的月色真美 - 原声1\.wav\]\]/);
+      assert.ok(!fullMd.includes('data:image'));
+      assert.ok(!fullMd.includes('data:audio'));
+      const fullManifest = JSON.parse(full.files.find((f) => f.path === OE.OBSIDIAN_MANIFEST_NAME).data);
+      assert.equal(fullManifest.mode, 'full');
+      assert.equal(fullManifest.assetCount, 10);
+      assert.ok(fullManifest.assetDirs.includes(ASSET1));
+      assert.ok(full.folders.includes(ASSET1));
 
       // 附件字节与原始 data URL 完全一致
-      const annFile = plan.files.find((f) => f.path.endsWith(' - 批注.png'));
-      const origFile = plan.files.find((f) => f.path.endsWith(' - 原图.jpg'));
-      const wavFile = plan.files.find((f) => f.path.endsWith(' - 原声1.wav'));
+      const annFile = full.files.find((f) => f.path === ANN_PATH);
+      const origFile = full.files.find((f) => f.path === ORIG_PATH);
+      const wavFile = full.files.find((f) => f.path === WAV_PATH);
       assert.deepEqual(Buffer.from(annFile.data).toString('base64'), IMG_ANN);
       assert.deepEqual(Buffer.from(origFile.data).toString('base64'), IMG_ORIG);
       assert.deepEqual(Buffer.from(wavFile.data), Buffer.from(WAV_BYTES));
-      const sidecar = JSON.parse(plan.files.find((f) => f.path.endsWith('结构化数据.json')).data);
+      const sidecar = JSON.parse(full.files.find((f) => f.path === SIDECAR_PATH).data);
       assert.equal(sidecar.note.id, 'fs_note_1');
       assert.deepEqual(sidecar.note.strokes, [{ color: '#ff5a3c', tool: 'pen', points: [[0.1, 0.2], [0.3, 0.4]] }]);
       assert.deepEqual(sidecar.note.analysis, { dialogue: [{ original: '今夜は月が綺麗ですね' }], vocabulary: [{ word: '月' }] });
@@ -254,20 +313,62 @@ async function main() {
       assert.equal(sidecar.note.baseImage, undefined);
       assert.equal(sidecar.note.annotatedImage, undefined);
       assert.equal(sidecar.note.audioClips[0].dataUrl, undefined);
-      assert.equal(sidecar.files.audio[0].name, wavFile.path.split('/').pop());
-      assert.equal(sidecar.files.annotatedImage, annFile.path);
-      assert.equal(sidecar.files.originalImage, origFile.path);
+      assert.equal(sidecar.files.audio[0].name, WAV_PATH.split('/').pop());
+      assert.equal(sidecar.files.annotatedImage, ANN_PATH);
+      assert.equal(sidecar.files.originalImage, ORIG_PATH);
 
-      // store ZIP：包含目录项、UTF-8 路径、内容与计划一致、CRC 正确
+      // ---- 异步分片计划：与同步计划逐文件一致，并回调进度 / 让出主线程 ----
+      let yields = 0;
+      const progress = [];
+      const asyncPlan = await OE.buildObsidianPlanAsync(notes, {
+        exportedAt: NOW, includeAssets: false,
+        onProgress: (done, total) => progress.push([done, total]),
+        yieldFn: async () => { yields += 1; await new Promise((r) => setTimeout(r, 0)); },
+      });
+      assert.ok(yields >= 5, `异步仅笔记计划应多次让出主线程：${yields}`);
+      assert.deepEqual(progress.at(-1), [4, 4]);
+      assert.deepEqual(asyncPlan.files.map((f) => f.path), plan.files.map((f) => f.path));
+      assert.deepEqual(asyncPlan.files.map((f) => f.data), plan.files.map((f) => f.data));
+      let yieldsFull = 0;
+      const asyncFull = await OE.buildObsidianPlanAsync(notes, {
+        exportedAt: NOW, includeAssets: true,
+        yieldFn: async () => { yieldsFull += 1; await new Promise((r) => setTimeout(r, 0)); },
+      });
+      assert.ok(yieldsFull > yields, `含附件时应在附件解析之间额外让出主线程：${yieldsFull} vs ${yields}`);
+      assert.deepEqual(asyncFull.files.map((f) => f.path), full.files.map((f) => f.path));
+      for (let i = 0; i < full.files.length; i += 1) {
+        const a = asyncFull.files[i].data; const b = full.files[i].data;
+        if (typeof a === 'string') assert.equal(a, b);
+        else assert.deepEqual(Buffer.from(a), Buffer.from(b));
+      }
+
+      // ---- 同步 / 异步 ZIP 字节一致 ----
       const zip = OE.buildObsidianZip(plan);
       assert.equal(zip[0], 0x50); assert.equal(zip[1], 0x4b);
       const entries = unzipStore(zip);
       assert.ok(entries.has('老友记影视/'));
-      assert.ok(entries.has('老友记影视/老友记 S01E03 · 今晚的月色真美.assets/'));
       assert.ok(entries.has('未归类/'));
-      assert.equal(new TextDecoder().decode(entries.get(md1)), md);
-      assert.deepEqual(Buffer.from(entries.get(annFile.path)).toString('base64'), IMG_ANN);
-      assert.deepEqual(Buffer.from(entries.get(wavFile.path)), Buffer.from(WAV_BYTES));
+      assert.ok(entries.has(MD1));
+      assert.ok(entries.has(OE.OBSIDIAN_MANIFEST_NAME));
+      assert.ok(![...entries.keys()].some((k) => k.includes('.assets')), '仅笔记 ZIP 不含 .assets');
+      assert.equal(new TextDecoder().decode(entries.get(MD1)), md);
+      const zipProgress = [];
+      const zipAsync = await OE.buildObsidianZipAsync(plan, {
+        when: plan.exportedAt,
+        onProgress: (done, total, p) => zipProgress.push([done, total, p]),
+        yieldFn: async () => { await new Promise((r) => setTimeout(r, 0)); },
+      });
+      assert.deepEqual(Buffer.from(zipAsync), Buffer.from(zip), '异步 ZIP 应与同步 ZIP 字节完全一致');
+      assert.equal(zipProgress.at(-1)[0], zipProgress.at(-1)[1]);
+      assert.ok(zipProgress.at(-1)[0] > 5);
+
+      const fullZip = OE.buildObsidianZip(full);
+      const fe = unzipStore(fullZip);
+      assert.ok(fe.has(`${ASSET1}/`));
+      assert.equal(new TextDecoder().decode(fe.get(MD1)), fullMd);
+      assert.deepEqual(Buffer.from(fe.get(ANN_PATH)).toString('base64'), IMG_ANN);
+      assert.deepEqual(Buffer.from(fe.get(WAV_PATH)), Buffer.from(WAV_BYTES));
+
       assert.match(OE.obsidianZipName(NOW), /^FrameLingo-Obsidian-\d{8}-\d{4}\.zip$/);
       assert.equal(OE.parseDataUrl('not-a-data-url'), null);
       assert.equal(OE.sanitizeObsidianFilename('a/b\\c:d*e?f"g<h>i|j#k^l[m]  . ', 'fallback'), 'a b c d e f g h i j k l m');
@@ -279,7 +380,7 @@ async function main() {
     });
 
     // ============================================================
-    await step('O2 桌面一键直写：选择文件夹一次后直接写入《归类》影视平行文件夹；含批注图/原图/原声/侧车；已选目录后重复导入直接复用授权', async () => {
+    await step('O2 桌面直写：默认仅笔记 + 进度百分比；勾选后含附件；一键清理 .assets 后笔记保留；重复导入复用授权', async () => {
       const initScript = `(() => {
         window.__pickCalls = 0;
         window.showDirectoryPicker = async () => {
@@ -301,58 +402,116 @@ async function main() {
       await page.click('#tab-btn-notes');
       await waitFn(page, () => document.querySelectorAll('#notes-list .note-card').length === 3, 5000, 'note cards');
 
-      // 从笔记列表工具条打开 Obsidian 模态框；Esc 只关闭模态框
+      // 打开模态框：默认仅笔记（复选框未勾选）+ 进度条结构；Esc 只关闭模态框
       await page.click('#btn-notes-obsidian');
       await page.locator('#modal-obsidian:not(.hidden)').waitFor({ state: 'visible' });
       assert.equal(await page.locator('#obs-target-name').innerText(), '尚未选择');
-      await page.screenshot({ path: path.join(SHOT_DIR, 'v240-obsidian-modal.png'), animations: 'disabled' });
+      assert.equal(await page.locator('#obs-include-assets').isChecked(), false, '默认不应勾选附件');
+      assert.match(await page.locator('#obs-format-hint').innerText(), /只生成轻量 \.md 笔记/);
+      assert.equal(await page.locator('#obs-progress-track').getAttribute('role'), 'progressbar');
+      await page.screenshot({ path: path.join(SHOT_DIR, 'v241-obsidian-modal.png'), animations: 'disabled' });
       await page.keyboard.press('Escape');
       await page.locator('#modal-obsidian').waitFor({ state: 'hidden' });
       assert.equal(await page.evaluate(() => window.__frameLingo.state.view), 'workspace');
 
-      // 再次打开并一键导入：首次点击自动弹文件夹选择器（OPFS 模拟真实 FSA 目录句柄）
+      // 再次打开并一键导入：默认仅笔记
       await page.click('#btn-notes-obsidian');
       await page.locator('#modal-obsidian:not(.hidden)').waitFor({ state: 'visible' });
+      await startProgressLog(page);
       await page.click('#obs-import-btn');
       await page.locator('#obs-result.is-success').waitFor({ state: 'visible', timeout: 15000 });
       const resText = await page.locator('#obs-result').innerText();
       assert.match(resText, /已导入 3 篇笔记/);
-      assert.match(resText, /7 个附件/);
+      assert.match(resText, /仅笔记/);
       assert.match(await page.locator('#obs-target-name').innerText(), /vault-test/);
       assert.equal(await page.evaluate(() => window.__pickCalls), 1, '首次导入应只弹一次文件夹选择器');
-      const status = await page.evaluate(() => window.__frameLingo.obsidian.status());
+      // 进度条走过多步中间值并停在 100%
+      const pctLog = await readProgressLog(page);
+      assert.ok(pctLog.includes('100%'), `进度最终应为 100%：${pctLog}`);
+      assert.ok(pctLog.some((x) => x !== '0%' && x !== '100%'), `进度应显示中间百分比：${pctLog}`);
+      assert.equal(await page.locator('#obs-progress-track').getAttribute('aria-valuenow'), '100');
+      assert.equal(await page.locator('#obs-progress-pct').innerText(), '100%');
+      let status = await page.evaluate(() => window.__frameLingo.obsidian.status());
       assert.equal(status.lastResult.ok, true);
       assert.equal(status.lastResult.kind, 'direct');
+      assert.equal(status.lastResult.mode, 'notes');
+      assert.equal(status.lastResult.includeAssets, false);
       assert.equal(status.lastResult.noteCount, 3);
-      assert.equal(status.lastResult.assetCount, 7);
+      assert.equal(status.lastResult.assetCount, 0);
       assert.equal(status.targetName, 'vault-test');
-
-      const tree = await readOpfsTree(page, 'vault-test');
-      const expected = OE.buildObsidianPlan(notes, { exportedAt: status.lastResult.exportedAt });
-      const expKeys = expected.files.map((f) => f.path).sort();
-      const actualKeys = Object.keys(tree).sort();
-      assert.deepEqual(actualKeys, expKeys, '应写入计划中的全部文件');
-      // 视频归类文件夹是目标目录下的平行文件夹（没有额外 FrameLingo 套层）
+      let tree = await readOpfsTree(page, 'vault-test');
+      const notesOnlyExpected = OE.buildObsidianPlan(notes, { exportedAt: status.lastResult.exportedAt });
+      assert.deepEqual(Object.keys(tree).sort(), notesOnlyExpected.files.map((f) => f.path).sort(), '默认只应写入 .md 与清单');
+      assert.ok(!Object.keys(tree).some((k) => k.includes('.assets')), '默认导入不应生成 .assets');
+      assert.equal(Object.keys(tree).filter((k) => k.endsWith('.md')).length, 3);
       assert.ok(tree['老友记影视/老友记 S01E03 · 今晚的月色真美.md']);
       assert.ok(tree['另一部剧影视/另一部剧 第一集.md']);
       assert.ok(tree['未归类/未归类笔记.md']);
-      const md = tree['老友记影视/老友记 S01E03 · 今晚的月色真美.md'].text;
-      assert.match(md, /!\[\[老友记 S01E03 · 今晚的月色真美 - 批注\.png\]\]/);
-      assert.match(md, /!\[\[老友记 S01E03 · 今晚的月色真美 - 原声1\.wav\]\]/);
-      assert.ok(!md.includes('data:image'));
-      // 写入磁盘的附件字节与源一致
-      assert.equal(tree['老友记影视/老友记 S01E03 · 今晚的月色真美.assets/老友记 S01E03 · 今晚的月色真美 - 批注.png'].b64, IMG_ANN);
-      assert.equal(tree['老友记影视/老友记 S01E03 · 今晚的月色真美.assets/老友记 S01E03 · 今晚的月色真美 - 原图.jpg'].b64, IMG_ORIG);
-      assert.equal(tree['老友记影视/老友记 S01E03 · 今晚的月色真美.assets/老友记 S01E03 · 今晚的月色真美 - 原声1.wav'].b64, WAV_B64);
-      const sidecar = JSON.parse(tree['老友记影视/老友记 S01E03 · 今晚的月色真美.assets/结构化数据.json'].text);
+      const mdOnly = tree['老友记影视/老友记 S01E03 · 今晚的月色真美.md'].text;
+      assert.match(mdOnly, /attachments: false/);
+      assert.match(mdOnly, /今夜は月が綺麗ですね/);
+      assert.ok(!mdOnly.includes('![['));
+      assert.ok(!mdOnly.includes('data:image'));
+      await clearToasts(page);
+      await page.screenshot({ path: path.join(SHOT_DIR, 'v241-obsidian-imported.png'), animations: 'disabled' });
+
+      // 勾选附件 → 含附件导入（字节完整）
+      await page.check('#obs-include-assets');
+      assert.match(await page.locator('#obs-format-hint').innerText(), /\.assets\//);
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fl.obsidianPrefs.v1') || '{}').includeAssets), true);
+      await page.click('#obs-import-btn');
+      await waitFn(page, () => {
+        const st = window.__frameLingo.obsidian.status();
+        return st.lastResult?.ok === true && st.lastResult?.includeAssets === true && !st.busy;
+      }, 15000, 'full import');
+      assert.match(await page.locator('#obs-result').innerText(), /7 个附件/);
+      status = await page.evaluate(() => window.__frameLingo.obsidian.status());
+      assert.equal(status.lastResult.mode, 'full');
+      assert.equal(status.lastResult.assetCount, 7);
+      tree = await readOpfsTree(page, 'vault-test');
+      const fullExpected = OE.buildObsidianPlan(notes, { exportedAt: status.lastResult.exportedAt, includeAssets: true });
+      assert.deepEqual(Object.keys(tree).sort(), fullExpected.files.map((f) => f.path).sort(), '含附件应写入计划中的全部文件');
+      const mdFull = tree['老友记影视/老友记 S01E03 · 今晚的月色真美.md'].text;
+      assert.match(mdFull, /!\[\[老友记 S01E03 · 今晚的月色真美 - 批注\.png\]\]/);
+      assert.match(mdFull, /!\[\[老友记 S01E03 · 今晚的月色真美 - 原声1\.wav\]\]/);
+      assert.equal(tree[ANN_PATH].b64, IMG_ANN);
+      assert.equal(tree[ORIG_PATH].b64, IMG_ORIG);
+      assert.equal(tree[WAV_PATH].b64, WAV_B64);
+      const sidecar = JSON.parse(tree[SIDECAR_PATH].text);
       assert.equal(sidecar.note.id, 'fs_note_1');
       assert.equal(sidecar.note.strokes.length, 1);
       assert.equal(sidecar.note.comments[0].text, '月が綺麗 = 含蓄的告白');
-      await page.screenshot({ path: path.join(SHOT_DIR, 'v240-obsidian-imported.png'), animations: 'disabled' });
+
+      // 一键清理附件：确认后删除全部 .assets，保留 Markdown 与清单
+      await page.click('#obs-clean-btn');
+      await page.locator('#modal-confirm:not(.hidden)').waitFor({ state: 'visible' });
+      assert.match(await page.locator('#confirm-message').innerText(), /3 个 \.assets 附件目录/);
+      await page.click('#confirm-ok');
+      await waitFn(page, () => {
+        const st = window.__frameLingo.obsidian.status();
+        return st.lastResult?.kind === 'cleanup' && !st.busy;
+      }, 15000, 'cleanup');
+      assert.match(await page.locator('#obs-result').innerText(), /已清理 3 个附件目录/);
+      assert.match(await page.locator('#obs-result').innerText(), /已刷新 3 篇轻量笔记/);
+      status = await page.evaluate(() => window.__frameLingo.obsidian.status());
+      assert.equal(status.lastResult.ok, true);
+      assert.equal(status.lastResult.removed, 3);
+      assert.equal(status.lastResult.refreshed, 3);
+      assert.equal(status.includeAssets, false, '清理后应自动回到仅笔记模式');
+      assert.equal(await page.locator('#obs-include-assets').isChecked(), false, '清理后复选框应自动取消勾选');
+      tree = await readOpfsTree(page, 'vault-test');
+      assert.ok(!Object.keys(tree).some((k) => k.includes('.assets')), `清理后不应再有 .assets：${Object.keys(tree)}`);
+      assert.deepEqual(Object.keys(tree).sort(), notesOnlyExpected.files.map((f) => f.path).sort(), '清理后应保留全部 Markdown 与清单');
+      assert.equal(tree['老友记影视/老友记 S01E03 · 今晚的月色真美.md'].text, mdOnly, '清理后 Markdown 应刷新为无附件嵌入的轻量版本');
+      await clearToasts(page);
+      await page.screenshot({ path: path.join(SHOT_DIR, 'v241-obsidian-cleaned.png'), animations: 'disabled' });
 
       // 再次导入：不再弹选择器，直接覆盖更新
       await page.click('#obs-import-btn');
-      await waitFn(page, () => window.__frameLingo.obsidian.status().lastResult?.ok === true && !window.__frameLingo.obsidian.status().busy, 15000, 'second import');
+      await waitFn(page, () => {
+        const st = window.__frameLingo.obsidian.status();
+        return st.lastResult?.ok === true && st.lastResult?.kind === 'direct' && st.lastResult?.mode === 'notes' && !st.busy;
+      }, 15000, 'second notes import');
       assert.equal(await page.evaluate(() => window.__pickCalls), 1, '已选目录后再次导入应直接复用，不再弹选择器');
       // 关闭模态框：关闭按钮只关模态框
       await page.click('#modal-obsidian [data-close="obsidian"]');
@@ -370,7 +529,7 @@ async function main() {
     });
 
     // ============================================================
-    await step('O3 桌面 ZIP 导入包：一键下载 FrameLingo-Obsidian-YYYYMMDD-HHmm.zip，解压结构与方法 1 完全一致', async () => {
+    await step('O3 桌面 ZIP 导入包：默认仅笔记 ZIP（无 .assets），勾选附件后 ZIP 含 WAV 原字节；结果文案与进度正确', async () => {
       const { context, page, errors } = await newPage();
       currentPage = page;
       const notes = notesFixture();
@@ -381,6 +540,9 @@ async function main() {
       await waitFn(page, () => window.__frameLingo?.notes?.notes?.length === 3, 10000, 'seeded');
       await page.evaluate(() => window.__frameLingo.obsidian.open());
       await page.locator('#modal-obsidian:not(.hidden)').waitFor({ state: 'visible' });
+      await startProgressLog(page);
+
+      // 默认：仅笔记 ZIP
       const [download] = await Promise.all([
         page.waitForEvent('download', { timeout: 10000 }),
         page.click('#obs-zip-btn'),
@@ -389,30 +551,52 @@ async function main() {
       assert.match(fname, /^FrameLingo-Obsidian-\d{8}-\d{4}\.zip$/);
       const zipPath = path.join(TMP_DIR, fname);
       await download.saveAs(zipPath);
-      const bytes = new Uint8Array(fs.readFileSync(zipPath));
-      const entries = unzipStore(bytes);
+      let entries = unzipStore(new Uint8Array(fs.readFileSync(zipPath)));
       assert.ok(entries.has('老友记影视/'));
       assert.ok(entries.has('另一部剧影视/'));
       assert.ok(entries.has('未归类/'));
       assert.ok(entries.has('老友记影视/老友记 S01E03 · 今晚的月色真美.md'));
-      assert.ok(entries.has('老友记影视/老友记 S01E03 · 今晚的月色真美.assets/老友记 S01E03 · 今晚的月色真美 - 批注.png'));
-      assert.ok(entries.has('老友记影视/老友记 S01E03 · 今晚的月色真美.assets/老友记 S01E03 · 今晚的月色真美 - 原图.jpg'));
-      assert.ok(entries.has('老友记影视/老友记 S01E03 · 今晚的月色真美.assets/老友记 S01E03 · 今晚的月色真美 - 原声1.wav'));
-      assert.ok(entries.has('老友记影视/老友记 S01E03 · 今晚的月色真美.assets/结构化数据.json'));
+      assert.ok(entries.has(OE.OBSIDIAN_MANIFEST_NAME));
+      assert.ok(![...entries.keys()].some((k) => k.includes('.assets')), '默认 ZIP 不应包含附件');
+      let resultText = await page.locator('#obs-result').innerText();
+      assert.match(resultText, /已生成 ZIP 导入包/);
+      assert.match(resultText, /3 篇笔记/);
+      assert.match(resultText, /仅笔记/);
+      let status = await page.evaluate(() => window.__frameLingo.obsidian.status());
+      assert.equal(status.lastResult.ok, true);
+      assert.equal(status.lastResult.kind, 'zip');
+      assert.equal(status.lastResult.mode, 'notes');
+      assert.equal(status.lastResult.noteCount, 3);
+      assert.equal(status.lastResult.assetCount, 0);
+      assert.ok(status.lastResult.bytes > 500);
+      const pctLog = await readProgressLog(page);
+      assert.ok(pctLog.includes('100%') && pctLog.some((x) => x !== '0%' && x !== '100%'), `ZIP 进度应显示中间值：${pctLog}`);
+
+      // 勾选附件：含附件 ZIP
+      await page.check('#obs-include-assets');
+      const [download2] = await Promise.all([
+        page.waitForEvent('download', { timeout: 10000 }),
+        page.click('#obs-zip-btn'),
+      ]);
+      const zipPath2 = path.join(TMP_DIR, 'full-' + download2.suggestedFilename());
+      await download2.saveAs(zipPath2);
+      entries = unzipStore(new Uint8Array(fs.readFileSync(zipPath2)));
+      assert.ok(entries.has(ANN_PATH));
+      assert.ok(entries.has(ORIG_PATH));
+      assert.ok(entries.has(WAV_PATH));
+      assert.ok(entries.has(SIDECAR_PATH));
       assert.ok(entries.has(OE.OBSIDIAN_MANIFEST_NAME));
       const md = new TextDecoder().decode(entries.get('老友记影视/老友记 S01E03 · 今晚的月色真美.md'));
       assert.match(md, /!\[\[老友记 S01E03 · 今晚的月色真美 - 原声1\.wav\]\]/);
-      assert.deepEqual(Buffer.from(entries.get('老友记影视/老友记 S01E03 · 今晚的月色真美.assets/老友记 S01E03 · 今晚的月色真美 - 原声1.wav')), Buffer.from(WAV_BYTES));
-      const resultText = await page.locator('#obs-result').innerText();
-      assert.match(resultText, /已生成 ZIP 导入包/);
-      assert.match(resultText, /3 篇笔记/);
+      assert.deepEqual(Buffer.from(entries.get(WAV_PATH)), Buffer.from(WAV_BYTES));
+      resultText = await page.locator('#obs-result').innerText();
       assert.match(resultText, /7 个附件/);
-      const status = await page.evaluate(() => window.__frameLingo.obsidian.status());
+      status = await page.evaluate(() => window.__frameLingo.obsidian.status());
       assert.equal(status.lastResult.ok, true);
       assert.equal(status.lastResult.kind, 'zip');
+      assert.equal(status.lastResult.mode, 'full');
       assert.equal(status.lastResult.noteCount, 3);
       assert.equal(status.lastResult.assetCount, 7);
-      assert.ok(status.lastResult.bytes > 1000);
       // Esc 关闭模态框
       await page.keyboard.press('Escape');
       await page.locator('#modal-obsidian').waitFor({ state: 'hidden' });
@@ -422,7 +606,7 @@ async function main() {
     });
 
     // ============================================================
-    await step('O4 Android 假原生桥：通过系统目录选择器授权 Obsidian 文件夹 → writeObsidianFile 按相对路径写入平行归类文件夹与附件；ZIP 保存到该文件夹', async () => {
+    await step('O4 Android 假原生桥：默认仅笔记导入 + 进度；勾选附件后 writeObsidianFile；deleteObsidianPath 一键清理；ZIP 保存', async () => {
       const initScript = `(() => {
         const state = window.__fakeObs = { files: {}, calls: [], library: {
           native: true, hasVideoFolder: false, hasNotesFolder: false, hasObsidianFolder: false,
@@ -458,6 +642,15 @@ async function main() {
             state.files[rel] = { mime, size: bytes.length, head: Array.from(bytes.slice(0, 4)), base64: String(b64 || '') };
             return JSON.stringify({ ok: true, path: rel, bytes: bytes.length });
           },
+          deleteObsidianPath: (rel, recursive) => {
+            state.calls.push(['delete', rel, !!recursive]);
+            if (!state.library.hasObsidianFolder) return JSON.stringify({ ok: false, code: 'no-folder', error: '还没有指定 Obsidian 文件夹' });
+            const prefix = rel.endsWith('/') ? rel : rel + '/';
+            const targets = Object.keys(state.files).filter((k) => k === rel || k.startsWith(prefix));
+            if (!targets.length) return JSON.stringify({ ok: false, code: 'not-found', path: rel, error: '未找到' });
+            for (const k of targets) delete state.files[k];
+            return JSON.stringify({ ok: true, path: rel, removed: targets.length });
+          },
         };
       })();`;
       const { context, page, errors } = await newPage({ viewport: { width: 1200, height: 850 }, initScript });
@@ -474,30 +667,81 @@ async function main() {
       await page.click('#nv-obsidian-btn');
       await page.locator('#modal-obsidian:not(.hidden)').waitFor({ state: 'visible' });
       assert.equal(await page.locator('#obs-target-name').innerText(), '尚未选择');
+      assert.equal(await page.locator('#obs-include-assets').isChecked(), false);
+      await startProgressLog(page);
+
+      // 默认仅笔记导入
       await page.click('#obs-import-btn');
       await page.locator('#obs-result.is-success').waitFor({ state: 'visible', timeout: 12000 });
       assert.match(await page.locator('#obs-target-name').innerText(), /ObsidianVault/);
-      const res = await page.evaluate(() => window.__fakeObs);
+      let res = await page.evaluate(() => window.__fakeObs);
       assert.ok(res.calls.includes('chooseObsidianFolder'), '首次导入应请求 Android 系统目录选择器');
       assert.equal(res.library.hasObsidianFolder, true);
       assert.equal(res.library.obsidianFolderName, 'ObsidianVault');
-      const keys = Object.keys(res.files).sort();
+      let keys = Object.keys(res.files).sort();
+      assert.ok(!keys.some((k) => k.includes('.assets')), '默认仅笔记不应写入附件');
       assert.ok(keys.includes('老友记影视/老友记 S01E03 · 今晚的月色真美.md'));
-      assert.ok(keys.includes('老友记影视/老友记 S01E03 · 今晚的月色真美.assets/老友记 S01E03 · 今晚的月色真美 - 批注.png'));
-      assert.ok(keys.includes('老友记影视/老友记 S01E03 · 今晚的月色真美.assets/老友记 S01E03 · 今晚的月色真美 - 原声1.wav'));
       assert.ok(keys.includes('另一部剧影视/另一部剧 第一集.md'));
       assert.ok(keys.includes('未归类/未归类笔记.md'));
-      for (const k of keys.filter((x) => x.endsWith('.md'))) {
-        const md = Buffer.from(res.files[k].base64, 'base64').toString('utf8');
-        assert.match(md, /^---\n/);
-        assert.ok(!md.includes('data:image'));
-      }
-      assert.equal(res.files['老友记影视/老友记 S01E03 · 今晚的月色真美.assets/老友记 S01E03 · 今晚的月色真美 - 原声1.wav'].base64, WAV_B64);
+      assert.ok(keys.includes(OE.OBSIDIAN_MANIFEST_NAME));
+      assert.equal(keys.length, 4, '仅笔记：3 篇 .md + 1 份清单');
+      const mdOnly = Buffer.from(res.files['老友记影视/老友记 S01E03 · 今晚的月色真美.md'].base64, 'base64').toString('utf8');
+      assert.match(mdOnly, /^---\n/);
+      assert.match(mdOnly, /attachments: false/);
+      assert.ok(!mdOnly.includes('data:image'));
+      assert.ok(!mdOnly.includes('![[['));
       assert.match(await page.locator('#obs-result').innerText(), /已导入 3 篇笔记/);
+      assert.match(await page.locator('#obs-result').innerText(), /仅笔记/);
+      let pctLog = await readProgressLog(page);
+      assert.ok(pctLog.includes('100%') && pctLog.some((x) => x !== '0%' && x !== '100%'), `Android 进度应显示中间值：${pctLog}`);
 
-      // ZIP 返回：保存到同一个 Obsidian 文件夹，写入 application/zip 与 PK 头
+      // 勾选附件 → 含附件导入
+      await page.check('#obs-include-assets');
+      await page.click('#obs-import-btn');
+      await waitFn(page, () => {
+        const st = window.__frameLingo.obsidian.status();
+        return st.lastResult?.ok === true && st.lastResult?.includeAssets === true && !st.busy;
+      }, 12000, 'android full import');
+      res = await page.evaluate(() => window.__fakeObs);
+      keys = Object.keys(res.files).sort();
+      assert.ok(keys.includes(ANN_PATH));
+      assert.ok(keys.includes(ORIG_PATH));
+      assert.ok(keys.includes(WAV_PATH));
+      assert.ok(keys.includes(SIDECAR_PATH));
+      assert.equal(res.files[WAV_PATH].base64, WAV_B64);
+      assert.match(await page.locator('#obs-result').innerText(), /7 个附件/);
+
+      // 清理附件：deleteObsidianPath 递归删除 .assets，Markdown 保留
+      await page.click('#obs-clean-btn');
+      await page.locator('#modal-confirm:not(.hidden)').waitFor({ state: 'visible' });
+      await page.click('#confirm-ok');
+      await waitFn(page, () => {
+        const st = window.__frameLingo.obsidian.status();
+        return st.lastResult?.kind === 'cleanup' && !st.busy;
+      }, 12000, 'android cleanup');
+      assert.match(await page.locator('#obs-result').innerText(), /已清理 3 个附件目录/);
+      assert.match(await page.locator('#obs-result').innerText(), /已刷新 3 篇轻量笔记/);
+      assert.equal(await page.locator('#obs-include-assets').isChecked(), false, '清理后自动回到仅笔记模式');
+      res = await page.evaluate(() => window.__fakeObs);
+      keys = Object.keys(res.files).sort();
+      assert.ok(!keys.some((k) => k.includes('.assets')), `清理后不应再有 .assets：${keys}`);
+      assert.ok(keys.includes('老友记影视/老友记 S01E03 · 今晚的月色真美.md'));
+      assert.ok(keys.includes('另一部剧影视/另一部剧 第一集.md'));
+      assert.ok(keys.includes('未归类/未归类笔记.md'));
+      assert.ok(keys.includes(OE.OBSIDIAN_MANIFEST_NAME));
+      const mdAfterClean = Buffer.from(res.files['老友记影视/老友记 S01E03 · 今晚的月色真美.md'].base64, 'base64').toString('utf8');
+      assert.match(mdAfterClean, /attachments: false/);
+      assert.ok(!mdAfterClean.includes('![['));
+      const delCalls = res.calls.filter((c) => Array.isArray(c) && c[0] === 'delete');
+      assert.equal(delCalls.length, 3, '应调用 3 次 deleteObsidianPath');
+      assert.ok(delCalls.every((c) => c[2] === true && /\.assets$/.test(c[1])), `deleteObsidianPath 参数应递归且指向 .assets：${JSON.stringify(delCalls)}`);
+
+      // ZIP 返回：仅笔记保存到同一个 Obsidian 文件夹，写入 application/zip 与 PK 头
       await page.click('#obs-zip-btn');
-      await page.locator('#obs-result.is-success').waitFor({ state: 'visible', timeout: 12000 });
+      await waitFn(page, () => {
+        const st = window.__frameLingo.obsidian.status();
+        return st.lastResult?.kind === 'zip' && !st.busy;
+      }, 12000, 'android zip');
       const res2 = await page.evaluate(() => window.__fakeObs);
       const zipKey = Object.keys(res2.files).find((k) => /^FrameLingo-Obsidian-\d{8}-\d{4}\.zip$/.test(k));
       assert.ok(zipKey, `应把 ZIP 保存到 Obsidian 文件夹根目录：${Object.keys(res2.files)}`);
@@ -505,11 +749,15 @@ async function main() {
       assert.deepEqual(res2.files[zipKey].head.slice(0, 2), [0x50, 0x4b]);
       assert.match(await page.locator('#obs-result').innerText(), /已生成 ZIP 导入包/);
       assert.match(await page.locator('#obs-result').innerText(), /ObsidianVault/);
+      assert.match(await page.locator('#obs-result').innerText(), /仅笔记/);
+      const zipEntries = unzipStore(new Uint8Array(Buffer.from(res2.files[zipKey].base64, 'base64')));
+      assert.ok(![...zipEntries.keys()].some((k) => k.includes('.assets')), '仅笔记 ZIP 不含附件');
+      assert.ok(zipEntries.has('老友记影视/老友记 S01E03 · 今晚的月色真美.md'));
       // 返回键关闭模态框且仍留在笔记模式
       assert.equal(await page.evaluate(() => window.__frameLingo.handleBack()), true);
       await page.locator('#modal-obsidian').waitFor({ state: 'hidden' });
       assert.equal(await page.evaluate(() => window.__frameLingo.state.appMode), 'notes');
-      await page.screenshot({ path: path.join(SHOT_DIR, 'v240-obsidian-native-notes-mode.png'), animations: 'disabled' });
+      await page.screenshot({ path: path.join(SHOT_DIR, 'v241-obsidian-native-notes-mode.png'), animations: 'disabled' });
       assert.deepEqual(errors, [], 'O4 无脚本错误');
       await context.close();
       currentPage = null;

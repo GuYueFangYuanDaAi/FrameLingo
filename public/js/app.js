@@ -45,16 +45,18 @@ import {
   AUDIO_DEFAULT_PAD, AUDIO_WINDOW_SEC, AUDIO_MAX_CLIP_SEC, normalizeAudioPrefs, formatAudioClock,
   clampAudioRange, captureVideoAudio, isAudioCaptureSupported, sanitizeAudioClips,
 } from './audio-clip.js';
-import { buildObsidianPlan } from './obsidian-export.js';
+import { buildObsidianPlanAsync, buildObsidianCleanupPlan } from './obsidian-export.js';
 import {
   isFsAccessSupported, loadObsidianHandle, storeObsidianHandle, pickObsidianFsHandle, queryFsPermission,
   ensureFsPermission, writePlanToFs, writePlanToNative, writeZipToNative, makeObsidianZip,
+  cleanupObsidianAssetsFs, cleanupObsidianAssetsNative, yieldToMain,
 } from './obsidian-sync.js';
 
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.4.1';
 const LS_RECENT = 'fl.recent.v1';
 const LS_LEXICON_PREFS = 'fl.lexiconPrefs.v1';
 const LS_AUDIO_PREFS = 'fl.audioPrefs.v1';
+const LS_OBSIDIAN_PREFS = 'fl.obsidianPrefs.v1';
 const LS_PROGRESS = 'fl.progress.v1';
 const DEMO_KEY = 'demo:rooftop-v1';
 const DEMO_NAME = '示例片段 · 放学后的天台';
@@ -143,6 +145,7 @@ let obsidianFsHandle = null;
 let obsidianBusy = false;
 let obsidianLastResult = null;
 let obsidianPickWaiter = null;
+let obsidianWithAssets = false;
 
 // ============================================================
 // 本地持久化：最近观看与进度
@@ -428,7 +431,7 @@ function handleNativeBack() {
   if (!$('#modal-confirm')?.classList.contains('hidden')) { $('#confirm-cancel')?.click(); return true; }
   if (notes?.isEditorOpen()) { notes.requestCloseEditor(); return true; }
   if (!$('#modal-audio')?.classList.contains('hidden')) { closeAudioPanel(); return true; }
-  if (isObsidianModalOpen()) { closeObsidianModal(); return true; }
+  if (isObsidianModalOpen()) { if (!obsidianBusy) closeObsidianModal(); return true; }
   if ($('#modal-calendar') && !$('#modal-calendar').classList.contains('hidden')) { closeStudyCalendar(); return true; }
   if (!$('#modal-achievements')?.classList.contains('hidden')) { closeAchievements(); return true; }
   if (!$('#modal-lexicon')?.classList.contains('hidden')) { closeLexiconModal(); return true; }
@@ -2218,25 +2221,58 @@ function closeStudyCalendar() {
 
 // ============================================================
 // 导入 Obsidian：方法 1 直写指定文件夹（桌面 FSA / 安卓 SAF）+ 方法 2 ZIP 导入包
-// 目录：<目标文件夹>/<归类>影视/<标题>.md + <标题>.assets/（批注图、原图、原声 WAV、结构化数据 JSON）
+// 默认仅笔记（轻量 Markdown）；可选 .assets 附件（批注图 / 原图 / 原声 / 结构化数据）；支持一键清理附件
+// 所有导出 / 写入 / 清理均异步分片 + 进度百分比，避免批量操作卡住界面
 // ============================================================
 function isObsidianModalOpen() {
   return Boolean($('#modal-obsidian') && !$('#modal-obsidian').classList.contains('hidden'));
 }
 
+function loadObsidianPrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_OBSIDIAN_PREFS) || '{}');
+    obsidianWithAssets = Boolean(raw && raw.includeAssets);
+  } catch { obsidianWithAssets = false; }
+}
+
+function saveObsidianPrefs() {
+  try { localStorage.setItem(LS_OBSIDIAN_PREFS, JSON.stringify({ includeAssets: Boolean(obsidianWithAssets) })); } catch { /* noop */ }
+}
+
+function updateObsidianContentUI() {
+  const cb = $('#obs-include-assets');
+  if (cb) cb.checked = Boolean(obsidianWithAssets);
+  const hint = $('#obs-format-hint');
+  if (hint) {
+    hint.innerHTML = obsidianWithAssets
+      ? '目录结构：<code>&lt;归类&gt;影视/</code>（未归类 → <code>未归类/</code>）平行排列；每篇笔记含 <code>.md</code>、<code>.assets/</code>（批注图、原图、原声 WAV 与结构化数据 JSON）。'
+      : '目录结构：<code>&lt;归类&gt;影视/</code>（未归类 → <code>未归类/</code>）平行排列；默认每篇只生成轻量 <code>.md</code> 笔记（frontmatter + 讲解 + 原声台词 + 批注），不写入图片 / 音频文件。';
+  }
+}
+
 function setObsidianButtonsDisabled(disabled) {
-  for (const sel of ['#obs-pick-folder', '#obs-import-btn', '#obs-zip-btn']) {
+  for (const sel of ['#obs-pick-folder', '#obs-import-btn', '#obs-zip-btn', '#obs-clean-btn', '#obs-include-assets']) {
     const b = $(sel);
     if (b) b.disabled = Boolean(disabled);
   }
 }
 
-function setObsidianProgress(text = '', { busy = false, error = false } = {}) {
+function setObsidianProgress(percent = null, text = '', { busy = false, error = false } = {}) {
   const box = $('#obs-progress');
   if (!box) return;
-  if (!text) { box.className = 'obs-progress hidden'; box.innerHTML = ''; return; }
-  box.className = `obs-progress${busy ? ' is-busy' : ''}${error ? ' is-error' : ''}`;
-  box.textContent = text;
+  if (percent === null && !text) { box.classList.add('hidden'); return; }
+  const pct = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+  box.classList.remove('hidden');
+  box.classList.toggle('is-busy', Boolean(busy));
+  box.classList.toggle('is-error', Boolean(error));
+  const textEl = $('#obs-progress-text');
+  const pctEl = $('#obs-progress-pct');
+  const fill = $('#obs-progress-fill');
+  const track = $('#obs-progress-track');
+  if (textEl) textEl.textContent = text || '处理中…';
+  if (pctEl) pctEl.textContent = `${pct}%`;
+  if (fill) fill.style.width = `${pct}%`;
+  if (track) track.setAttribute('aria-valuenow', String(pct));
 }
 
 function setObsidianResult(html = '', type = 'success') {
@@ -2247,13 +2283,17 @@ function setObsidianResult(html = '', type = 'success') {
   box.innerHTML = html;
 }
 
+function obsidianShortName(path) {
+  return String(path || '').split('/').filter(Boolean).pop() || '';
+}
+
 let obsidianUiSeq = 0;
 async function refreshObsidianUI() {
   const seq = ++obsidianUiSeq;
+  updateObsidianContentUI();
   const nameEl = $('#obs-target-name');
   const hintEl = $('#obs-target-hint');
   const pickBtn = $('#obs-pick-folder');
-  const again = $('#obs-again-btn');
   let name = '尚未选择';
   let hint = '选择 Obsidian 库里的目标文件夹；各个〈归类〉影视文件夹会直接平行放在它下面。';
   let pickLabel = '选择文件夹';
@@ -2292,7 +2332,6 @@ async function refreshObsidianUI() {
   if (nameEl) nameEl.textContent = name;
   if (hintEl) hintEl.textContent = hint;
   if (pickBtn) pickBtn.textContent = pickLabel;
-  if (again) again.hidden = !(obsidianFsHandle || (isNative() && state.native.library.hasObsidianFolder));
 }
 
 async function pickObsidianTarget() {
@@ -2344,6 +2383,21 @@ async function ensureObsidianTarget() {
   return pickObsidianTarget();
 }
 
+async function buildObsidianPlanWithProgress(list, includeAssets) {
+  setObsidianProgress(0, includeAssets ? '正在整理笔记与附件…' : '正在整理笔记…', { busy: true });
+  await yieldToMain();
+  return buildObsidianPlanAsync(list, {
+    exportedAt: Date.now(),
+    includeAssets,
+    yieldFn: yieldToMain,
+    onProgress: (done, total, title) => {
+      const pct = 2 + Math.round((done / Math.max(1, total)) * 13);
+      const label = String(title || '').slice(0, 22);
+      setObsidianProgress(pct, `正在整理笔记 ${done} / ${total}${label ? ` · ${label}` : ''}`, { busy: true });
+    },
+  });
+}
+
 async function runObsidianImport() {
   if (obsidianBusy) return null;
   const list = notes?.notes || [];
@@ -2352,50 +2406,62 @@ async function runObsidianImport() {
     toast('还没有可导入的笔记', { type: 'info', duration: 2800 });
     return { ok: false, error: 'empty' };
   }
+  const includeAssets = Boolean(obsidianWithAssets);
   obsidianBusy = true;
   setObsidianButtonsDisabled(true);
   setObsidianResult('');
-  setObsidianProgress('准备导入…', { busy: true });
+  setObsidianProgress(0, '准备导入…', { busy: true });
   try {
     const targetOk = await ensureObsidianTarget();
-    if (!targetOk) { setObsidianProgress(''); return null; }
-    const plan = buildObsidianPlan(list, { exportedAt: Date.now() });
+    if (!targetOk) { setObsidianProgress(); return null; }
+    const plan = await buildObsidianPlanWithProgress(list, includeAssets);
     const targetName = isNative()
       ? (state.native.library.obsidianFolderName || 'Obsidian 文件夹')
       : (obsidianFsHandle?.name || '目标文件夹');
+    await yieldToMain();
+    const onWrite = (done, total, path) => {
+      const pct = 15 + Math.round((done / Math.max(1, total)) * 83);
+      setObsidianProgress(Math.min(98, pct), `正在写入 ${done} / ${total} · ${obsidianShortName(path)}`, { busy: true });
+    };
     let res;
     if (isNative()) {
-      res = writePlanToNative(plan, {
-        onProgress: (done, total, p) => setObsidianProgress(`正在写入 ${done} / ${total} · ${p}`, { busy: true }),
-      });
+      res = await writePlanToNative(plan, { onProgress: onWrite, yieldFn: yieldToMain });
     } else {
-      res = await writePlanToFs(obsidianFsHandle, plan, {
-        onProgress: (done, total, p) => setObsidianProgress(`正在写入 ${done} / ${total} · ${p}`, { busy: true }),
-      });
+      res = await writePlanToFs(obsidianFsHandle, plan, { onProgress: onWrite, yieldFn: yieldToMain });
     }
     if (!res?.ok) {
       const msg = res?.firstError?.error || '写入失败';
       throw Object.assign(new Error(msg), { code: res?.firstError?.code || '' });
     }
     const summary = {
-      ok: true, kind: 'direct', targetName, noteCount: plan.noteCount, assetCount: plan.assetCount,
+      ok: true, kind: 'direct', targetName, mode: plan.mode, includeAssets,
+      noteCount: plan.noteCount, assetCount: plan.assetCount,
       files: plan.files.length, folders: plan.folders, bytes: plan.totalBytes, exportedAt: plan.exportedAt,
     };
     obsidianLastResult = summary;
-    setObsidianProgress('');
+    setObsidianProgress(100, '导入完成', { busy: false });
     const folderText = plan.folders.slice(0, 4).map(esc).join('、') + (plan.folders.length > 4 ? ` 等 ${plan.folders.length} 个文件夹` : '');
-    setObsidianResult(
-      `<b>已导入 ${plan.noteCount} 篇笔记 · ${plan.assetCount} 个附件</b> 到 <code>${esc(targetName)}</code>` +
-      `<small>共写入 ${plan.files.length} 个文件 · ${folderText}；Markdown、批注图、原图、原声 WAV 与结构化数据均已保留。</small>`,
-      'success',
-    );
-    toast(`已导入 Obsidian：${plan.noteCount} 篇笔记、${plan.assetCount} 个附件`, { type: 'success', duration: 3800 });
+    if (includeAssets) {
+      setObsidianResult(
+        `<b>已导入 ${plan.noteCount} 篇笔记 · ${plan.assetCount} 个附件</b> 到 <code>${esc(targetName)}</code>` +
+        `<small>共写入 ${plan.files.length} 个文件 · ${folderText}；Markdown、批注图、原图、原声 WAV 与结构化数据均已保留。</small>`,
+        'success',
+      );
+      toast(`已导入 Obsidian：${plan.noteCount} 篇笔记、${plan.assetCount} 个附件`, { type: 'success', duration: 3800 });
+    } else {
+      setObsidianResult(
+        `<b>已导入 ${plan.noteCount} 篇笔记 · 仅笔记</b> 到 <code>${esc(targetName)}</code>` +
+        `<small>共写入 ${plan.files.length} 个轻量文件 · ${folderText}；未写入图片 / 原声附件，不占用额外空间。</small>`,
+        'success',
+      );
+      toast(`已导入 Obsidian：${plan.noteCount} 篇笔记（仅笔记）`, { type: 'success', duration: 3600 });
+    }
     return summary;
   } catch (err) {
     const msg = String(err?.message || err || '导入失败');
-    const summary = { ok: false, kind: 'direct', error: msg };
+    const summary = { ok: false, kind: 'direct', error: msg, mode: includeAssets ? 'full' : 'notes', includeAssets };
     obsidianLastResult = summary;
-    setObsidianProgress('');
+    setObsidianProgress();
     setObsidianResult(`导入失败：${esc(msg)}`, 'error');
     toast(`导入 Obsidian 失败：${msg}`, { type: 'error', duration: 5200 });
     return summary;
@@ -2414,54 +2480,151 @@ async function runObsidianZip() {
     toast('还没有可导出的笔记', { type: 'info', duration: 2800 });
     return { ok: false, error: 'empty' };
   }
+  const includeAssets = Boolean(obsidianWithAssets);
   obsidianBusy = true;
   setObsidianButtonsDisabled(true);
   setObsidianResult('');
-  setObsidianProgress('正在生成 Obsidian ZIP 导入包…', { busy: true });
   try {
-    const plan = buildObsidianPlan(list, { exportedAt: Date.now() });
+    const plan = await buildObsidianPlanWithProgress(list, includeAssets);
+    const zipProgress = (done, total, path) => {
+      const pct = 20 + Math.round((done / Math.max(1, total)) * 76);
+      setObsidianProgress(Math.min(96, pct), `正在生成 ZIP ${done} / ${total} · ${obsidianShortName(path)}`, { busy: true });
+    };
     if (isNative()) {
       const targetOk = await ensureObsidianTarget();
-      if (!targetOk) { setObsidianProgress(''); return null; }
-      const res = writeZipToNative(plan);
+      if (!targetOk) { setObsidianProgress(); return null; }
+      await yieldToMain();
+      setObsidianProgress(16, '正在生成 ZIP…', { busy: true });
+      const res = await writeZipToNative(plan, { onProgress: zipProgress, yieldFn: yieldToMain });
       if (!res?.ok) throw new Error(res?.error || '保存 ZIP 失败');
       const targetName = state.native.library.obsidianFolderName || 'Obsidian 文件夹';
       const summary = {
         ok: true, kind: 'zip', filename: res.filename, targetName, nativeSaved: true,
-        noteCount: plan.noteCount, assetCount: plan.assetCount, files: plan.files.length, bytes: res.bytes, folders: plan.folders, exportedAt: plan.exportedAt,
+        mode: plan.mode, includeAssets, noteCount: plan.noteCount, assetCount: plan.assetCount,
+        files: plan.files.length, bytes: res.bytes, folders: plan.folders, exportedAt: plan.exportedAt,
       };
       obsidianLastResult = summary;
-      setObsidianProgress('');
+      setObsidianProgress(100, 'ZIP 已保存', { busy: false });
       setObsidianResult(
         `<b>已生成 ZIP 导入包：<code>${esc(res.filename)}</code></b>` +
-        `<small>已保存到 Obsidian 文件夹 <code>${esc(targetName)}</code>（${formatBytes(res.bytes)} · ${plan.noteCount} 篇笔记 · ${plan.assetCount} 个附件）；在文件管理器里解压到该文件夹即可。</small>`,
+        `<small>已保存到 Obsidian 文件夹 <code>${esc(targetName)}</code>（${formatBytes(res.bytes)} · ${plan.noteCount} 篇笔记 · ${includeAssets ? `${plan.assetCount} 个附件` : '仅笔记（无附件）'}）；在文件管理器里解压到该文件夹即可。</small>`,
         'success',
       );
       toast(`ZIP 已保存到 Obsidian 文件夹：${res.filename}`, { type: 'success', duration: 4200 });
       return summary;
     }
-    const { filename, bytes } = makeObsidianZip(plan);
+    const { filename, bytes } = await makeObsidianZip(plan, { onProgress: zipProgress, yieldFn: yieldToMain });
+    setObsidianProgress(98, '正在下载 ZIP…', { busy: true });
+    await yieldToMain();
     downloadBlob(filename, new Blob([bytes], { type: 'application/zip' }));
     const summary = {
       ok: true, kind: 'zip', filename, nativeSaved: false,
-      noteCount: plan.noteCount, assetCount: plan.assetCount, files: plan.files.length, bytes: bytes.length, folders: plan.folders, exportedAt: plan.exportedAt,
+      mode: plan.mode, includeAssets, noteCount: plan.noteCount, assetCount: plan.assetCount,
+      files: plan.files.length, bytes: bytes.length, folders: plan.folders, exportedAt: plan.exportedAt,
     };
     obsidianLastResult = summary;
-    setObsidianProgress('');
+    setObsidianProgress(100, 'ZIP 已生成', { busy: false });
     setObsidianResult(
       `<b>已生成 ZIP 导入包：<code>${esc(filename)}</code></b>` +
-      `<small>${plan.noteCount} 篇笔记 · ${plan.assetCount} 个附件 · ${formatBytes(bytes.length)}；解压后把里面的〈归类〉影视文件夹直接放进 Obsidian 目标文件夹。</small>`,
+      `<small>${plan.noteCount} 篇笔记 · ${includeAssets ? `${plan.assetCount} 个附件` : '仅笔记（无附件）'} · ${formatBytes(bytes.length)}；解压后把里面的〈归类〉影视文件夹直接放进 Obsidian 目标文件夹。</small>`,
       'success',
     );
     toast(`已生成 Obsidian ZIP 导入包：${filename}`, { type: 'success', duration: 4200 });
     return summary;
   } catch (err) {
     const msg = String(err?.message || err || '导出失败');
-    const summary = { ok: false, kind: 'zip', error: msg };
+    const summary = { ok: false, kind: 'zip', error: msg, mode: includeAssets ? 'full' : 'notes', includeAssets };
     obsidianLastResult = summary;
-    setObsidianProgress('');
+    setObsidianProgress();
     setObsidianResult(`生成 ZIP 失败：${esc(msg)}`, 'error');
     toast(`生成 ZIP 失败：${msg}`, { type: 'error', duration: 5200 });
+    return summary;
+  } finally {
+    obsidianBusy = false;
+    setObsidianButtonsDisabled(false);
+    refreshObsidianUI();
+  }
+}
+
+async function runObsidianCleanup() {
+  if (obsidianBusy) return null;
+  const list = notes?.notes || [];
+  if (!list.length) {
+    setObsidianResult('还没有笔记：没有可清理的 Obsidian 附件目录。', 'error');
+    toast('没有可清理的笔记', { type: 'info', duration: 2800 });
+    return { ok: false, error: 'empty' };
+  }
+  const cleanupPlan = buildObsidianCleanupPlan(list);
+  obsidianBusy = true;
+  setObsidianButtonsDisabled(true);
+  setObsidianResult('');
+  setObsidianProgress(0, '准备清理附件…', { busy: true });
+  try {
+    const targetOk = await ensureObsidianTarget();
+    if (!targetOk) { setObsidianProgress(); return null; }
+    const targetName = isNative()
+      ? (state.native.library.obsidianFolderName || 'Obsidian 文件夹')
+      : (obsidianFsHandle?.name || '目标文件夹');
+    const ok = await confirmDialog({
+      title: '清理已导入附件？',
+      message: `将删除「${targetName}」中帧语生成的 ${cleanupPlan.assetDirs.length} 个 .assets 附件目录（批注图、原图、原声 WAV 与结构化数据），并把笔记刷新为不含附件嵌入的轻量 Markdown。`,
+      confirmText: '清理附件',
+      danger: true,
+    });
+    if (!ok) { setObsidianProgress(); return null; }
+    await yieldToMain();
+    const onCleanProgress = (done, total, rel) => {
+      const pct = 5 + Math.round((done / Math.max(1, total)) * 60);
+      setObsidianProgress(Math.min(65, pct), `正在清理 ${done} / ${total} · ${obsidianShortName(rel)}`, { busy: true });
+    };
+    const res = isNative()
+      ? await cleanupObsidianAssetsNative(cleanupPlan, { onProgress: onCleanProgress, yieldFn: yieldToMain })
+      : await cleanupObsidianAssetsFs(obsidianFsHandle, cleanupPlan, { onProgress: onCleanProgress, yieldFn: yieldToMain });
+    if (!res?.ok) throw new Error(res?.firstError?.error || '清理失败');
+
+    // 清理后把 Markdown 刷新为「仅笔记」版本，避免残留指向已删除附件的嵌入
+    const lightPlan = await buildObsidianPlanAsync(list, {
+      exportedAt: Date.now(), includeAssets: false, yieldFn: yieldToMain,
+      onProgress: (done, total, title) => {
+        const pct = 68 + Math.round((done / Math.max(1, total)) * 10);
+        setObsidianProgress(Math.min(78, pct), `正在刷新轻量笔记 ${done} / ${total} · ${String(title || '').slice(0, 22)}`, { busy: true });
+      },
+    });
+    await yieldToMain();
+    const onRefresh = (done, total, path) => {
+      const pct = 78 + Math.round((done / Math.max(1, total)) * 21);
+      setObsidianProgress(Math.min(99, pct), `正在刷新轻量笔记 ${done} / ${total} · ${obsidianShortName(path)}`, { busy: true });
+    };
+    const refreshRes = isNative()
+      ? await writePlanToNative(lightPlan, { onProgress: onRefresh, yieldFn: yieldToMain })
+      : await writePlanToFs(obsidianFsHandle, lightPlan, { onProgress: onRefresh, yieldFn: yieldToMain });
+    if (!refreshRes?.ok) throw new Error(refreshRes?.firstError?.error || '刷新轻量笔记失败');
+
+    const summary = {
+      ok: true, kind: 'cleanup', targetName, mode: 'notes',
+      noteCount: cleanupPlan.noteCount, assetDirs: cleanupPlan.assetDirs.length,
+      removed: res.removed, missing: Math.max(0, cleanupPlan.assetDirs.length - res.removed),
+      refreshed: lightPlan.noteCount, files: lightPlan.files.length, assetCount: 0, bytes: lightPlan.totalBytes, exportedAt: lightPlan.exportedAt,
+    };
+    obsidianLastResult = summary;
+    obsidianWithAssets = false; // 清理后回到「仅笔记」模式，避免下次导入又写回附件
+    saveObsidianPrefs();
+    updateObsidianContentUI();
+    setObsidianProgress(100, '清理完成', { busy: false });
+    setObsidianResult(
+      `<b>已清理 ${res.removed} 个附件目录 · 已刷新 ${lightPlan.noteCount} 篇轻量笔记</b> 在 <code>${esc(targetName)}</code>` +
+      `<small>已删除帧语生成的 .assets 目录（批注图 / 原图 / 原声 / 结构化数据）并移除笔记里的附件嵌入${res.removed === 0 ? '；没有找到可清理的附件目录' : ''}。</small>`,
+      'success',
+    );
+    toast(res.removed > 0 ? `已清理 ${res.removed} 个附件目录，并刷新轻量笔记` : '没有找到可清理的附件目录，已刷新轻量笔记', { type: 'success', duration: 3600 });
+    return summary;
+  } catch (err) {
+    const msg = String(err?.message || err || '清理失败');
+    const summary = { ok: false, kind: 'cleanup', error: msg };
+    obsidianLastResult = summary;
+    setObsidianProgress();
+    setObsidianResult(`清理附件失败：${esc(msg)}`, 'error');
+    toast(`清理 Obsidian 附件失败：${msg}`, { type: 'error', duration: 5200 });
     return summary;
   } finally {
     obsidianBusy = false;
@@ -2473,7 +2636,8 @@ async function runObsidianZip() {
 function openObsidianModal() {
   const modal = $('#modal-obsidian');
   if (!modal) return;
-  setObsidianProgress('');
+  loadObsidianPrefs();
+  setObsidianProgress();
   setObsidianResult('');
   modal.classList.remove('hidden');
   refreshObsidianUI();
@@ -4666,12 +4830,18 @@ function bindEvents() {
   $('#btn-notes-obsidian')?.addEventListener('click', () => openObsidianModal());
   $('#nv-obsidian-btn')?.addEventListener('click', () => openObsidianModal());
   $('#modal-obsidian')?.addEventListener('click', (ev) => {
-    if (ev.target.closest('[data-close="obsidian"]')) closeObsidianModal();
+    if (ev.target.closest('[data-close="obsidian"]') && !obsidianBusy) closeObsidianModal();
   });
-  $('#modal-obsidian')?.addEventListener('mousedown', (ev) => { if (ev.target === ev.currentTarget) closeObsidianModal(); });
+  $('#modal-obsidian')?.addEventListener('mousedown', (ev) => { if (ev.target === ev.currentTarget && !obsidianBusy) closeObsidianModal(); });
   $('#obs-pick-folder')?.addEventListener('click', () => pickObsidianTarget());
   $('#obs-import-btn')?.addEventListener('click', () => runObsidianImport());
   $('#obs-zip-btn')?.addEventListener('click', () => runObsidianZip());
+  $('#obs-clean-btn')?.addEventListener('click', () => runObsidianCleanup());
+  $('#obs-include-assets')?.addEventListener('change', (ev) => {
+    obsidianWithAssets = Boolean(ev.target.checked);
+    saveObsidianPrefs();
+    updateObsidianContentUI();
+  });
 
   $('#modal-achievements')?.addEventListener('click', (ev) => {
     if (ev.target.closest('[data-close="achievements"]')) closeAchievements();
@@ -4894,9 +5064,9 @@ async function init() {
     get calendar() { return studyCalendar; },
     openCalendar: openStudyCalendar, closeCalendar: closeStudyCalendar,
     obsidian: {
-      open: openObsidianModal, close: closeObsidianModal, importAll: runObsidianImport, exportZip: runObsidianZip,
+      open: openObsidianModal, close: closeObsidianModal, importAll: runObsidianImport, exportZip: runObsidianZip, cleanup: runObsidianCleanup,
       status: () => ({
-        busy: obsidianBusy, lastResult: obsidianLastResult,
+        busy: obsidianBusy, lastResult: obsidianLastResult, includeAssets: Boolean(obsidianWithAssets),
         targetName: isNative() ? (state.native.library.obsidianFolderName || '') : (obsidianFsHandle?.name || ''),
         targetKind: isNative() ? 'native' : (obsidianFsHandle ? 'fs' : ''),
       }),
