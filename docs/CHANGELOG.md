@@ -1,6 +1,14 @@
 # 更新日志
 
-本项目遵循按版本号递增的迭代记录。当前版本 **v2.4.2**。
+本项目遵循按版本号递增的迭代记录。当前版本 **v2.4.3**。
+
+## v2.4.3（2026-12-29）— 笔记与资产分开：独立资产文件夹
+
+- **目录结构**：含附件导入时，笔记仍写 `<归类>影视/<标题>.md`（未归类 → `未归类/`），资产改为写入同级的独立文件夹 `<归类>影视资产.assets/`（未归类 → `未归类资产.assets/`）：`<标题> - 批注.<ext>`、`<标题> - 原图.<ext>`、`<标题> - 原声N.<ext>`、`<标题> - 结构化数据.json`；笔记文件夹内部不再出现 `.assets/` 子目录，只保留 `.md`。`OBSIDIAN_EXPORT_VERSION = 3`，计划与清单用 `assetFolders` 列出独立资产文件夹；Markdown 的 `![[...]]` 嵌入保持文件名引用（Obsidian 解析到独立资产文件夹），仍位于 `## 台词原文` 下方；仅笔记模式不创建资产文件夹。
+- **清理兼容**：`buildObsidianCleanupPlan` 返回 `assetFolders`（新结构独立资产文件夹，按归类去重）+ `legacyAssetDirs`（v2.4.1 及更早的 `<归类>影视/<标题>.assets/` 目录）+ `targets`；`cleanupObsidianAssetsFs` / `cleanupObsidianAssetsNative` 按 `targets` 递归删除（不存在跳过）。「清理已导入附件」删除独立资产文件夹并顺手清理旧版目录（如有），再刷新轻量 Markdown 并回到仅笔记模式；结果卡片显示「已清理 N 个资产文件夹 · 已刷新 M 篇轻量笔记」。
+- **界面**：弹窗复选框说明、`#obs-format-hint`、清理按钮说明与确认框均更新为「笔记文件夹 / 同级独立资产文件夹」；截图 `v243-obsidian-modal.png`、`v243-obsidian-imported.png`、`v243-obsidian-cleaned.png`、`v243-obsidian-native-notes-mode.png`。
+- **测试**：`tests/obsidian-sync.mjs` O1 校验独立资产文件夹路径、笔记文件夹内无资产、清单 `assetFolders`、清理计划（3 个资产文件夹 + 4 个旧版目录）；O2/O3/O4 校验 OPFS / ZIP / Android 假桥均将资产写入 `<归类>影视资产.assets/`、清理实际移除 3 个独立资产文件夹（Android 6 次 `deleteObsidianPath`，旧版目录返回 `not-found` 跳过）；`npm test` 共 **14 套 139 步全部通过**。
+- **版本 / APK**：`2.4.3` / `versionCode 19`；UA 保持 `framelingo/2.4`、`framelingo-android/2.4`；APK 7,079,043 字节，构建时间 2026-12-29 09:12:14，SHA-256 `bc9300925a8795ec6b782228f7027a26a01efb34d06fae79748963ce14577583`；`public/` 30 个文件经 `syncWebAssets` 同步并逐文件一致。
 
 ## v2.4.2（2026-12-28）— 输出笔记语音放到台词原文下方
 

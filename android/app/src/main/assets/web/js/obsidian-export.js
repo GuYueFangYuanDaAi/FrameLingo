@@ -7,7 +7,7 @@ import { sanitizeAudioClips, formatAudioClock } from './audio-clip.js';
 import { categoryFolderName, sanitizeCategory } from './note-category.js';
 import { noteGrowth } from './note-growth.js';
 
-export const OBSIDIAN_EXPORT_VERSION = 2;
+export const OBSIDIAN_EXPORT_VERSION = 3;
 export const OBSIDIAN_UNCATEGORIZED = '未归类';
 export const OBSIDIAN_FRONTMATTER_SOURCE = 'framelingo';
 export const OBSIDIAN_MANIFEST_NAME = '.framelingo-export.json';
@@ -79,6 +79,11 @@ export function sanitizeObsidianTag(raw) {
 export function obsidianFolderForNote(note) {
   const c = sanitizeCategory(note?.category);
   return categoryFolderName(c) || OBSIDIAN_UNCATEGORIZED;
+}
+
+/** 归类对应的独立资产文件夹（与笔记文件夹同级，不放进笔记文件夹内部）：老友记影视资产.assets / 未归类资产.assets。 */
+export function obsidianAssetFolderFor(notesFolder) {
+  return `${String(notesFolder || OBSIDIAN_UNCATEGORIZED)}资产.assets`;
 }
 
 export function mimeExt(mime, fallback = 'bin') {
@@ -228,13 +233,14 @@ function resolveNoteEntries(list) {
 
 /**
  * 单条笔记要写入的文件（generator：每遇到重活 yield 一次，同步 / 异步导出共用同一套命名与内容）。
- * 默认仅笔记：只生成 Markdown；includeAssets=true 时额外解析 base64 附件并生成 .assets 目录。
+ * 默认仅笔记：只生成 Markdown；includeAssets=true 时额外解析 base64 附件并写入同级独立资产文件夹。
+ * 目录结构：<归类>影视/<标题>.md 与 <归类>影视资产.assets/<标题> - 批注.png 等分开存放。
  */
 function* buildNoteFileSteps(n, folder, base, { exportedAt, includeAssets }) {
   const files = [];
-  const assetDir = `${base}.assets`;
+  const assetFolder = obsidianAssetFolderFor(folder);
   const mdPath = `${folder}/${base}.md`;
-  const assetPath = (name) => `${folder}/${assetDir}/${name}`;
+  const assetPath = (name) => `${assetFolder}/${name}`;
   let assetCount = 0;
   let annotatedFile = '';
   let originalFile = '';
@@ -305,12 +311,12 @@ function* buildNoteFileSteps(n, folder, base, { exportedAt, includeAssets }) {
     const sidecar = sidecarFor(n, {
       exportedAt, mdPath, annotatedFile: annotatedFile ? assetPath(annotatedFile) : '', originalFile: originalFile ? assetPath(originalFile) : '', audio,
     });
-    files.push({ path: `${folder}/${assetDir}/结构化数据.json`, kind: 'sidecar', mime: 'application/json', data: JSON.stringify(sidecar, null, 2) });
+    files.push({ path: assetPath(`${base} - 结构化数据.json`), kind: 'sidecar', mime: 'application/json', data: JSON.stringify(sidecar, null, 2) });
   }
 
   return {
     files,
-    folders: includeAssets ? [folder, `${folder}/${assetDir}`] : [folder],
+    folders: includeAssets ? [folder, assetFolder] : [folder],
     assetCount,
   };
 }
@@ -343,18 +349,20 @@ function applyNoteResult(ctx, result) {
 
 function finalizePlan(ctx) {
   const folders = [...ctx.folders].sort((a, b) => a.localeCompare(b, 'zh-CN'));
-  const assetDirs = ctx.includeAssets ? ctx.entries.map((e) => `${e.folder}/${e.base}.assets`) : [];
+  const assetFolders = ctx.includeAssets
+    ? [...new Set(ctx.entries.map((e) => obsidianAssetFolderFor(e.folder)))].sort((a, b) => a.localeCompare(b, 'zh-CN'))
+    : [];
   const mode = ctx.includeAssets ? 'full' : 'notes';
   const manifest = {
     app: 'FrameLingo', kind: 'obsidian-export', version: OBSIDIAN_EXPORT_VERSION,
     mode, includeAssets: ctx.includeAssets,
     exportedAt: new Date(ctx.exportedAt).toISOString(), noteCount: ctx.list.length, assetCount: ctx.assetCount,
-    assetDirs, folders,
+    assetFolders, folders,
   };
   pushPlanFile(ctx, { path: OBSIDIAN_MANIFEST_NAME, kind: 'manifest', mime: 'application/json', data: JSON.stringify(manifest, null, 2) });
   return {
     exportedAt: ctx.exportedAt, mode, includeAssets: ctx.includeAssets,
-    noteCount: ctx.list.length, assetCount: ctx.assetCount, totalBytes: ctx.totalBytes, folders, assetDirs, files: ctx.files,
+    noteCount: ctx.list.length, assetCount: ctx.assetCount, totalBytes: ctx.totalBytes, folders, assetFolders, files: ctx.files,
   };
 }
 
@@ -398,12 +406,18 @@ export async function buildObsidianPlanAsync(notes, { exportedAt = Date.now(), i
   return finalizePlan(ctx);
 }
 
-/** 清理计划：列出当前笔记在目标目录里对应的 .assets 附件目录（与导出使用同一套命名 / 去重规则）。 */
+/**
+ * 清理计划：
+ * - assetFolders：当前结构的同级独立资产文件夹 <归类>影视资产.assets；
+ * - legacyAssetDirs：v2.4.1 及更早版本写在笔记文件夹内的 <归类>影视/<标题>.assets 目录（如有，顺手清理）；
+ * - targets：实际交给桌面 / Android 递归删除的完整列表。
+ */
 export function buildObsidianCleanupPlan(notes) {
   const list = (Array.isArray(notes) ? notes : []).filter((n) => n && typeof n === 'object');
   const entries = resolveNoteEntries(list);
-  const assetDirs = [...new Set(entries.map((e) => `${e.folder}/${e.base}.assets`))];
-  return { noteCount: list.length, assetDirs };
+  const assetFolders = [...new Set(entries.map((e) => obsidianAssetFolderFor(e.folder)))];
+  const legacyAssetDirs = [...new Set(entries.map((e) => `${e.folder}/${e.base}.assets`))];
+  return { noteCount: list.length, assetFolders, legacyAssetDirs, targets: [...assetFolders, ...legacyAssetDirs] };
 }
 
 export function obsidianZipName(now = Date.now()) {

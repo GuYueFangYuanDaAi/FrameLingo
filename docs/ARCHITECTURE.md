@@ -44,7 +44,7 @@
 | `public/js/note-category.js` | 自动归类纯数据：归类标签规整、`<归类>影视` 子文件夹名、`fl.classifyPrefs.v1`、归类列表与筛选 |
 | `public/js/study-log.js` | 学习日志纯数据：`fl.studyLog.v1` 规整、旧笔记按 `createdAt` 补登、新建 / 回看 / 读音事件、周一起始 42 格月历、周 / 月范围、日 / 周 / 月五档评价、当天记录 / 回看笔记查询 |
 | `public/js/study-calendar.js` | 学习日历弹窗控制器：月历切换与方向键选日、当日 / 本周 / 本月评价卡、当天记录与回看列表、点击笔记打开编辑器、关闭与聚焦管理 |
-| `public/js/obsidian-export.js` | Obsidian 导出纯逻辑：`buildObsidianPlan` / `buildObsidianPlanAsync`（按归类平行文件夹、同名去重、清理非法字符；默认仅笔记，可选附件）、YAML frontmatter Markdown、`placeAudioUnderDialogue`（原声段落插在台词原文小节下方）、批注图 / 原图 / 原声 / `结构化数据.json` 侧车、`buildObsidianCleanupPlan`、根 `.framelingo-export.json`、异步分片 store ZIP（UTF-8 / CRC32 / 目录项） |
+| `public/js/obsidian-export.js` | Obsidian 导出纯逻辑：`buildObsidianPlan` / `buildObsidianPlanAsync`（按归类平行笔记文件夹 + 同级独立资产文件夹 `obsidianAssetFolderFor`、同名去重、清理非法字符；默认仅笔记，可选附件）、YAML frontmatter Markdown、`placeAudioUnderDialogue`（原声段落插在台词原文小节下方）、批注图 / 原图 / 原声 / `<标题> - 结构化数据.json` 侧车、`buildObsidianCleanupPlan`（`assetFolders` + `legacyAssetDirs` + `targets`）、根 `.framelingo-export.json`、异步分片 store ZIP（UTF-8 / CRC32 / 目录项） |
 | `public/js/obsidian-sync.js` | Obsidian 写入适配：桌面 `showDirectoryPicker` 句柄持久化（IndexedDB `kv` `obsidian.dir.v1`）与递归写入 / 清理、Android 原生逐文件写入与 `deleteObsidianPath` 递归清理、`yieldToMain` 异步分片、ZIP 生成 / 下载 / 原生保存 |
 | `public/js/audio-clip.js` | 角色原声：偏好（含 `quality`）、选区规整、25ms RMS 能量包络、有声段检测、自动纠错、重采样、8ms 淡入淡出、单 / 多声道 16-bit PCM WAV 编码 / 读取、波形条、`sanitizeAudioClip(s)`（含 `quality / sampleRate / channels`）；浏览器端 `captureVideoAudio`（`ScriptProcessor` 直接抓 PCM；标准 3× 加速，高音质原速立体声） |
 | `public/js/notes.js` | 笔记列表 / 编辑器（默认先呈现预览模式，可切编辑）、Canvas 画面批注、文字批注、Markdown 预览与导出、JSON 备份导出 / 导入、原声片段播放 / 循环洗脑 / 卡片快捷播放、Android 笔记文件夹同步（含原声旁路 WAV）、浏览 / 读音计数与学习事件上报（`created` / `reviewed` / `listens`） |
@@ -212,7 +212,7 @@ video (HTMLVideoElement)
 
 ### 8.9.1 默认仅笔记、异步进度与一键清理（v2.4.1）
 
-- **导出计划**：`buildObsidianPlan` / `buildObsidianPlanAsync` 默认 `includeAssets=false`（`OBSIDIAN_EXPORT_VERSION = 2`）：只生成 Markdown 与根清单，清单 `mode: "notes"` / `includeAssets: false` / `assetCount: 0` / `assetDirs: []`，frontmatter `attachments: false`，不输出 `![[批注图]]` / `[[原图]]` / `![[...wav]]`；原声段落仍输出 `### 原声 N（时长）` + 台词。`includeAssets: true`（弹窗 `#obs-include-assets`，偏好 `localStorage['fl.obsidianPrefs.v1']`）时才解析 base64 并生成 `.assets/`，frontmatter `attachments: true`、`mode: "full"`、清单带 `assetDirs`。`buildObsidianCleanupPlan(notes)` 复用同一套 `resolveNoteEntries` 命名 / 去重规则输出 `.assets` 目录列表。
+- **导出计划**：`buildObsidianPlan` / `buildObsidianPlanAsync` 默认 `includeAssets=false`（`OBSIDIAN_EXPORT_VERSION = 3`，v2.4.3 起）：只生成 Markdown 与根清单，清单 `mode: "notes"` / `includeAssets: false` / `assetCount: 0` / `assetFolders: []`，frontmatter `attachments: false`，不输出 `![[批注图]]` / `[[原图]]` / `![[...wav]]`；原声段落仍输出 `### 原声 N（时长）` + 台词。`includeAssets: true`（弹窗 `#obs-include-assets`，偏好 `localStorage['fl.obsidianPrefs.v1']`）时才解析 base64 并写入与笔记文件夹同级的独立资产文件夹（见 8.9.3），frontmatter `attachments: true`、`mode: "full"`、清单带 `assetFolders`。`buildObsidianCleanupPlan(notes)` 复用同一套 `resolveNoteEntries` 命名 / 去重规则输出 `assetFolders` + `legacyAssetDirs` + `targets`。
 - **异步分片**：`buildNoteFileSteps` generator 在附件 / 音频解析处 yield；`buildObsidianPlanAsync` 在每条笔记与每个附件之间 `await yieldFn()` 并回调 `onProgress(done, total, title)`；同步 `buildObsidianPlan` 直接驱动同一 generator。`planToZipList` / `buildZipStoreAsync` / `buildObsidianZipAsync` 逐条目让出并回调进度，字节与同步 ZIP 一致。`obsidian-sync.js` 的 `yieldToMain()`（`setTimeout 0`）驱动 `writePlanToFs` / `writePlanToNative` / `makeObsidianZip` / `writeZipToNative` / 清理函数逐文件逐目录让出主线程。`#obs-progress` 含 `#obs-progress-text`、`#obs-progress-pct`、`#obs-progress-track`（`role="progressbar"` / `aria-valuenow`）、`#obs-progress-fill`；成功后停在 100%。
 - **清理附件**：`#obs-clean-btn` → `confirmDialog` → `cleanupObsidianAssetsFs`（FSA 逐段 `getDirectoryHandle(create:false)` + `removeEntry(leaf, { recursive:true })`，NotFound 跳过）或 `cleanupObsidianAssetsNative`（`bridge.deleteObsidianPath(path, true)` → `NativeBridge.deleteObsidianPath` → `LibraryStore.deleteObsidianPath`；`deleteDocRecursive` 用 `buildChildDocumentsUriUsingTree` 枚举子文档并递归 `DocumentsContract.deleteDocument`）。删除后以仅笔记计划异步重写 `.md` 与清单（移除附件嵌入），自动取消 `obsidianWithAssets` 并保存偏好。`window.__frameLingo.obsidian` 暴露 `cleanup` / `status().includeAssets`。
 
@@ -220,6 +220,12 @@ video (HTMLVideoElement)
 
 - `obsidian-export.js` 导出 `placeAudioUnderDialogue(body, audioLines)`：按行查找 `^##\s+台词原文\s*$`，以之后第一个 `^##\s+` 或 `^-{3,}$` 作为小节结束位置，把原声段落（`## 原声` + `### 原声 N（时长）` + 可选 `![[...wav]]` + 台词）插到该位置；没有 `## 台词原文` 时追加到正文末尾；空正文直接返回原声段。`buildObsidianMarkdown` 先生成原声段落再与正文合并，之后仍追加 `## 我的批注`（保持在最后）。
 - `notes.js` 的 `buildNoteMarkdown` 内置同一 `placeAudioUnderDialogue` 规则：导出 Markdown / Android `syncNoteFile` 同步的 `.md` 中，`## 原声`（`- 原声 N（时长）：台词` 或旁路 WAV 链接）位于 `## 台词原文` 下方，无该小节时仍在正文末尾；`## 我的批注` 保持最后。Obsidian 仅笔记 / 含附件、方法 1 / ZIP 与笔记导出 / 同步共用此版式。
+
+### 8.9.3 独立资产文件夹（v2.4.3）
+
+- **目录**：目标目录下 `<归类>影视/`（未归类 `未归类/`）只放 `<标题>.md`；含附件时资产写入同级独立文件夹 `obsidianAssetFolderFor(notesFolder)` = `<归类>影视资产.assets/`（未归类 → `未归类资产.assets/`），不再在笔记文件夹内部建 `<标题>.assets/`。资产文件名为 `<标题> - 批注.<ext>`、`<标题> - 原图.<ext>`、`<标题> - 原声N.<ext>`、`<标题> - 结构化数据.json`（侧车前加 `<标题> - ` 防止同归类多篇笔记重名）。仅笔记模式不创建资产文件夹。
+- **计划与清单**：`OBSIDIAN_EXPORT_VERSION = 3`；`finalizePlan` 用 `assetFolders`（按归类去重）替代 `assetDirs`，`folders` 含附件时包含笔记文件夹与资产文件夹；`buildNoteFileSteps` 的 `assetPath` 指向独立资产文件夹，Markdown 内 `![[...]]` 仍为文件名引用（Obsidian 在库内解析到资产文件夹）。
+- **清理**：`buildObsidianCleanupPlan(notes)` 返回 `{ noteCount, assetFolders, legacyAssetDirs, targets }`；`legacyAssetDirs` 按当前笔记生成旧版 `<归类>影视/<标题>.assets` 路径（含重名短 id）；`targets = [...assetFolders, ...legacyAssetDirs]`。`obsidian-sync.js` 的 `cleanupTargets` 读取 `targets`（兼容旧 `assetDirs`），桌面 `removeEntry(recursive)` / Android `deleteObsidianPath(path, true)` 逐项删除，旧版目录不存在时 NotFound / `not-found` 跳过；清理后仍以仅笔记计划刷新 `.md` 与清单。状态摘要字段为 `assetFolders / legacyAssetDirs / targetCount / removed / missing / refreshed`。
 
 ## 9. 隐私与安全
 

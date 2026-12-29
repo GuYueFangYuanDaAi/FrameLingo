@@ -1029,7 +1029,7 @@
           <input id="obs-include-assets" type="checkbox">
           <span class="obs-option-text">
             <b>同时导入附件（批注图 / 原图 / 原声 / 结构化数据）</b>
-            <small>默认关闭：只生成 <code>.md</code> 笔记，不额外占用图片与音频空间。</small>
+            <small>默认关闭：只生成 <code>.md</code> 笔记；开启后资产单独放入同级的 <code>&lt;归类&gt;影视资产.assets/</code> 文件夹，不与笔记混放。</small>
           </span>
         </label>
         <p class="obs-hint" id="obs-format-hint">目录结构：<code>&lt;归类&gt;影视/</code>（未归类 → <code>未归类/</code>）平行排列；默认每篇只生成轻量 <code>.md</code> 笔记。</p>
@@ -1042,7 +1042,7 @@
         </div>
         <div class="obs-maintenance">
           <button id="obs-clean-btn" class="btn btn-ghost sm" type="button">清理已导入附件</button>
-          <small>删除帧语在目标文件夹生成的 <code>.assets/</code> 附件目录（批注图 / 原图 / 原声 / 结构化数据），保留 Markdown 笔记。</small>
+          <small>删除帧语生成的 <code>&lt;归类&gt;影视资产.assets/</code> 独立资产文件夹（以及旧版每篇笔记的 <code>.assets/</code> 目录，如有），保留 Markdown 笔记。</small>
         </div>
       </section>
       <div id="obs-progress" class="obs-progress hidden" role="status" aria-live="polite">

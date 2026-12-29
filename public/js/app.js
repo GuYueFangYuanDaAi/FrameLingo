@@ -52,7 +52,7 @@ import {
   cleanupObsidianAssetsFs, cleanupObsidianAssetsNative, yieldToMain,
 } from './obsidian-sync.js';
 
-const APP_VERSION = '2.4.2';
+const APP_VERSION = '2.4.3';
 const LS_RECENT = 'fl.recent.v1';
 const LS_LEXICON_PREFS = 'fl.lexiconPrefs.v1';
 const LS_AUDIO_PREFS = 'fl.audioPrefs.v1';
@@ -2245,8 +2245,8 @@ function updateObsidianContentUI() {
   const hint = $('#obs-format-hint');
   if (hint) {
     hint.innerHTML = obsidianWithAssets
-      ? '目录结构：<code>&lt;归类&gt;影视/</code>（未归类 → <code>未归类/</code>）平行排列；每篇笔记含 <code>.md</code>、<code>.assets/</code>（批注图、原图、原声 WAV 与结构化数据 JSON）。'
-      : '目录结构：<code>&lt;归类&gt;影视/</code>（未归类 → <code>未归类/</code>）平行排列；默认每篇只生成轻量 <code>.md</code> 笔记（frontmatter + 讲解 + 原声台词 + 批注），不写入图片 / 音频文件。';
+      ? '目录结构：笔记放在 <code>&lt;归类&gt;影视/</code>（未归类 → <code>未归类/</code>）；资产单独放在同级的 <code>&lt;归类&gt;影视资产.assets/</code>（批注图、原图、原声 WAV 与结构化数据），不与 <code>.md</code> 混放。'
+      : '目录结构：<code>&lt;归类&gt;影视/</code>（未归类 → <code>未归类/</code>）平行排列；默认每篇只生成轻量 <code>.md</code> 笔记（frontmatter + 讲解 + 原声台词 + 批注），不写入图片 / 音频文件；勾选附件后资产会单独放在同级资产文件夹。';
   }
 }
 
@@ -2550,7 +2550,7 @@ async function runObsidianCleanup() {
   if (obsidianBusy) return null;
   const list = notes?.notes || [];
   if (!list.length) {
-    setObsidianResult('还没有笔记：没有可清理的 Obsidian 附件目录。', 'error');
+    setObsidianResult('还没有笔记：没有可清理的 Obsidian 资产文件夹。', 'error');
     toast('没有可清理的笔记', { type: 'info', duration: 2800 });
     return { ok: false, error: 'empty' };
   }
@@ -2567,7 +2567,7 @@ async function runObsidianCleanup() {
       : (obsidianFsHandle?.name || '目标文件夹');
     const ok = await confirmDialog({
       title: '清理已导入附件？',
-      message: `将删除「${targetName}」中帧语生成的 ${cleanupPlan.assetDirs.length} 个 .assets 附件目录（批注图、原图、原声 WAV 与结构化数据），并把笔记刷新为不含附件嵌入的轻量 Markdown。`,
+      message: `将删除「${targetName}」中帧语生成的 ${cleanupPlan.assetFolders.length} 个资产文件夹（批注图、原图、原声 WAV 与结构化数据；如有旧版笔记内 .assets 目录也会一并清理），并把笔记刷新为不含附件嵌入的轻量 Markdown。`,
       confirmText: '清理附件',
       danger: true,
     });
@@ -2602,8 +2602,9 @@ async function runObsidianCleanup() {
 
     const summary = {
       ok: true, kind: 'cleanup', targetName, mode: 'notes',
-      noteCount: cleanupPlan.noteCount, assetDirs: cleanupPlan.assetDirs.length,
-      removed: res.removed, missing: Math.max(0, cleanupPlan.assetDirs.length - res.removed),
+      noteCount: cleanupPlan.noteCount, assetFolders: cleanupPlan.assetFolders.length,
+      legacyAssetDirs: cleanupPlan.legacyAssetDirs.length, targetCount: cleanupPlan.targets.length,
+      removed: res.removed, missing: Math.max(0, cleanupPlan.targets.length - res.removed),
       refreshed: lightPlan.noteCount, files: lightPlan.files.length, assetCount: 0, bytes: lightPlan.totalBytes, exportedAt: lightPlan.exportedAt,
     };
     obsidianLastResult = summary;
@@ -2612,11 +2613,11 @@ async function runObsidianCleanup() {
     updateObsidianContentUI();
     setObsidianProgress(100, '清理完成', { busy: false });
     setObsidianResult(
-      `<b>已清理 ${res.removed} 个附件目录 · 已刷新 ${lightPlan.noteCount} 篇轻量笔记</b> 在 <code>${esc(targetName)}</code>` +
-      `<small>已删除帧语生成的 .assets 目录（批注图 / 原图 / 原声 / 结构化数据）并移除笔记里的附件嵌入${res.removed === 0 ? '；没有找到可清理的附件目录' : ''}。</small>`,
+      `<b>已清理 ${res.removed} 个资产文件夹 · 已刷新 ${lightPlan.noteCount} 篇轻量笔记</b> 在 <code>${esc(targetName)}</code>` +
+      `<small>已删除帧语生成的 &lt;归类&gt;影视资产.assets 独立资产文件夹（批注图 / 原图 / 原声 / 结构化数据；旧版 .assets 目录如有也会清理）并移除笔记里的附件嵌入${res.removed === 0 ? '；没有找到可清理的资产文件夹' : ''}。</small>`,
       'success',
     );
-    toast(res.removed > 0 ? `已清理 ${res.removed} 个附件目录，并刷新轻量笔记` : '没有找到可清理的附件目录，已刷新轻量笔记', { type: 'success', duration: 3600 });
+    toast(res.removed > 0 ? `已清理 ${res.removed} 个资产文件夹，并刷新轻量笔记` : '没有找到可清理的资产文件夹，已刷新轻量笔记', { type: 'success', duration: 3600 });
     return summary;
   } catch (err) {
     const msg = String(err?.message || err || '清理失败');

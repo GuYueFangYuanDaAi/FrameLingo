@@ -30,7 +30,7 @@ npm test          # 14 套离线端到端测试，共 139 步
 | `npm run test:embedded` | `tests/embedded-subs.mjs` | 15 |
 | `npm run test:pgs` | `tests/pgs.mjs` | 12 |
 
-最近一次全量结果（v2.4.2）：**14 套 139 步全部通过**。
+最近一次全量结果（v2.4.3）：**14 套 139 步全部通过**。
 
 ## 各套覆盖范围
 
@@ -88,11 +88,11 @@ npm test          # 14 套离线端到端测试，共 139 步
 
 ### 9. `tests/obsidian-sync.mjs`（5 步）
 
-- O1 纯模块：默认 `buildObsidianPlan` 仅笔记（仅 `.md` + 清单、无 `.assets`、无 `![[`、frontmatter `attachments: false`、保留原声台词与批注、清单 `mode: "notes"` / `assetDirs: []`）；**语音位置**——仅笔记与含附件模式下 `## 原声` 都位于 `## 台词原文` 之后、`## 生词与表达` / `## 语法与语感` 之前且 `## 我的批注` 在最后；`placeAudioUnderDialogue` 覆盖无 `## 台词原文` 回退正文末尾、遇到 `---` 分隔线、空正文边界；`buildObsidianCleanupPlan` 复用同名去重规则；`includeAssets: true` 生成全部附件（批注图 / 原图 / 原声 WAV / 结构化侧车、附件字节与源一致、侧车不含二进制）；`buildObsidianPlanAsync` 与同步计划逐文件一致并多次让出；`buildObsidianZipAsync` 与同步 ZIP 字节一致；store ZIP UTF-8 / CRC32 / 目录项。
-- O2 桌面直写（OPFS 模拟 FSA）：`#modal-obsidian` 默认复选框未勾选；首次一键导入只写 3 篇 `.md` + 清单；`#obs-progress` 进度日志包含中间百分比并停在 100%、`aria-valuenow=100`；勾选附件后写入全部文件（WAV 原字节）；点「清理已导入附件」并确认后删除 3 个 `.assets`、Markdown 刷新为无附件嵌入的轻量版本、复选框自动取消；再次导入复用授权不弹选择器。
-- O3 桌面 ZIP：默认仅笔记 ZIP（无 `.assets`、结果「仅笔记」、进度含中间值）；勾选附件后 ZIP 含批注图 / 原图 / WAV 原字节 / 侧车；Esc 关闭。
-- O4 Android 假原生桥：笔记模式入口打开；默认仅笔记导入只写 `.md` + 清单（进度含中间值）；勾选附件后含 WAV 原字节；清理调用 3 次 `deleteObsidianPath(path, true)` 递归删除 `.assets` 并刷新轻量笔记、自动回仅笔记；仅笔记 ZIP 写入已选文件夹（`application/zip` / PK 头 / 解包无 `.assets`）；返回键只关模态框并留在笔记模式。
-- O5 运行期无脚本错误。截图 `v241-obsidian-modal.png`、`v241-obsidian-imported.png`、`v241-obsidian-cleaned.png`、`v241-obsidian-native-notes-mode.png`。
+- O1 纯模块：默认 `buildObsidianPlan`（`OBSIDIAN_EXPORT_VERSION = 3`）仅笔记（仅 `.md` + 清单、无资产文件夹、无 `![[`、frontmatter `attachments: false`、保留原声台词与批注、清单 `mode: "notes"` / `assetFolders: []`）；**语音位置**——仅笔记与含附件模式下 `## 原声` 都位于 `## 台词原文` 之后、`## 生词与表达` / `## 语法与语感` 之前且 `## 我的批注` 在最后；`placeAudioUnderDialogue` 覆盖无 `## 台词原文` 回退正文末尾、遇到 `---` 分隔线、空正文边界；`buildObsidianCleanupPlan` 给出 3 个独立资产文件夹 + 4 个旧版每篇 `.assets` 目录（含重名短 id）作为 `targets`；`includeAssets: true` 时计划 / 清单 `assetFolders` 列出独立资产文件夹 `老友记影视资产.assets` / `另一部剧影视资产.assets` / `未归类资产.assets`，附件写入同级资产文件夹且笔记文件夹内无 `.assets`，侧车为 `<标题> - 结构化数据.json`，附件字节与源一致、侧车不含二进制；`buildObsidianPlanAsync` 与同步计划逐文件一致并多次让出；`buildObsidianZipAsync` 与同步 ZIP 字节一致；store ZIP UTF-8 / CRC32 / 目录项。
+- O2 桌面直写（OPFS 模拟 FSA）：`#modal-obsidian` 默认复选框未勾选；首次一键导入只写 3 篇 `.md` + 清单；`#obs-progress` 进度日志包含中间百分比并停在 100%、`aria-valuenow=100`；勾选附件后写入全部文件（WAV 原字节），资产位于同级 `老友记影视资产.assets/` 等，笔记文件夹内只有 `.md`；点「清理已导入附件」确认后删除 3 个独立资产文件夹（旧版目录不存在跳过）、Markdown 刷新为无附件嵌入的轻量版本、复选框自动取消；状态 `assetFolders=3 / legacyAssetDirs=3 / targetCount=6`；再次导入复用授权不弹选择器。
+- O3 桌面 ZIP：默认仅笔记 ZIP（无资产文件夹、结果「仅笔记」、进度含中间值）；勾选附件后 ZIP 含独立资产文件夹内的批注图 / 原图 / WAV 原字节 / `<标题> - 结构化数据.json`；Esc 关闭。
+- O4 Android 假原生桥：笔记模式入口打开；默认仅笔记导入只写 `.md` + 清单（进度含中间值）；勾选附件后写入 `<归类>影视资产.assets/`（含 WAV 原字节，笔记文件夹内无资产）；清理调用 6 次 `deleteObsidianPath(path, true)`（3 个独立资产文件夹 + 3 个旧版目录，旧版返回 `not-found` 跳过）实际删除 3 个资产文件夹并刷新轻量笔记、自动回仅笔记；仅笔记 ZIP 写入已选文件夹（`application/zip` / PK 头 / 解包无资产）；返回键只关模态框并留在笔记模式。
+- O5 运行期无脚本错误。截图 `v243-obsidian-modal.png`、`v243-obsidian-imported.png`、`v243-obsidian-cleaned.png`、`v243-obsidian-native-notes-mode.png`。
 
 ### 10. `tests/auto-classify.mjs`（5 步）
 

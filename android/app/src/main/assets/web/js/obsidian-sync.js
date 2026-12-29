@@ -141,10 +141,17 @@ export async function writeZipToNative(plan, { onProgress = null, yieldFn = yiel
   return { ...res, filename, bytes: bytes.length };
 }
 
-/** 桌面清理：删除计划中的 <归类>影视/<标题>.assets 目录（不存在时静默跳过）。 */
+/** 清理目标：优先新结构的独立资产文件夹 + 旧版笔记内 .assets 目录（targets），兼容旧 assetDirs。 */
+function cleanupTargets(cleanupPlan) {
+  if (Array.isArray(cleanupPlan?.targets)) return cleanupPlan.targets;
+  if (Array.isArray(cleanupPlan?.assetDirs)) return cleanupPlan.assetDirs;
+  return [];
+}
+
+/** 桌面清理：递归删除计划中的 <归类>影视资产.assets 独立资产文件夹与旧版 <归类>影视/<标题>.assets 目录（不存在时静默跳过）。 */
 export async function cleanupObsidianAssetsFs(handle, cleanupPlan, { onProgress = null, yieldFn = yieldToMain } = {}) {
   if (!handle) throw new Error('尚未选择 Obsidian 文件夹');
-  const dirs = Array.isArray(cleanupPlan?.assetDirs) ? cleanupPlan.assetDirs : [];
+  const dirs = cleanupTargets(cleanupPlan);
   const total = dirs.length;
   let done = 0;
   let removed = 0;
@@ -180,7 +187,7 @@ export async function cleanupObsidianAssetsFs(handle, cleanupPlan, { onProgress 
 
 /** Android 清理：通过原生 deleteObsidianPath(relativePath, true) 递归删除附件目录。 */
 export async function cleanupObsidianAssetsNative(cleanupPlan, { onProgress = null, yieldFn = yieldToMain } = {}) {
-  const dirs = Array.isArray(cleanupPlan?.assetDirs) ? cleanupPlan.assetDirs : [];
+  const dirs = cleanupTargets(cleanupPlan);
   const total = dirs.length;
   let done = 0;
   let removed = 0;
