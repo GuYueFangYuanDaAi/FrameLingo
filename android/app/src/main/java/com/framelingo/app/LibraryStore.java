@@ -703,6 +703,62 @@ public class LibraryStore {
         }
     }
 
+    /** Obsidian 增量导入：读取已选文件夹里的文本文件（例如 .framelingo-export.json 清单），返回 UTF-8 文本。 */
+    public JSONObject readObsidianFile(String relativePath, long maxBytes) {
+        synchronized (lock) {
+            Uri tree = getObsidianTree();
+            if (tree == null) return fail("no-folder", "还没有指定 Obsidian 文件夹");
+            if (!hasPermission(tree, false)) return fail("permission", "Obsidian 文件夹的读取权限已失效，请重新选择文件夹");
+            String rel = relativePath == null ? "" : relativePath.replace('\\', '/').replaceAll("^/+|/+$", "");
+            String[] parts = rel.split("/");
+            if (parts.length == 0) return fail("bad-path", "文件路径为空");
+            for (String p : parts) {
+                if (p == null || p.isEmpty() || p.equals(".") || p.equals("..")) return fail("bad-path", "文件路径不合法");
+            }
+            try {
+                Uri parent = rootDocUri(tree);
+                for (int i = 0; i < parts.length - 1; i += 1) {
+                    String seg = cleanObsidianSegment(parts[i], true);
+                    if (seg.isEmpty()) return fail("bad-path", "文件夹名不合法");
+                    Uri next = findChild(tree, parent, seg, true);
+                    if (next == null) return notFound(rel);
+                    parent = next;
+                }
+                String fileName = cleanObsidianSegment(parts[parts.length - 1], false);
+                if (fileName.isEmpty()) return fail("bad-path", "文件名不合法");
+                Uri target = findChild(tree, parent, fileName, false);
+                if (target == null) return notFound(rel);
+                long cap = maxBytes > 0 ? Math.min(maxBytes, 2L * 1024 * 1024) : 2L * 1024 * 1024;
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                InputStream in = resolver.openInputStream(target);
+                if (in == null) return fail("read-failed", "无法打开 Obsidian 文件");
+                try {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    long total = 0;
+                    while ((n = in.read(buf)) > 0) {
+                        total += n;
+                        if (total > cap) return fail("too-large", "文件超过读取上限");
+                        bos.write(buf, 0, n);
+                    }
+                } finally {
+                    try { in.close(); } catch (Exception ignored) { /* ignore */ }
+                }
+                byte[] bytes = bos.toByteArray();
+                JSONObject ok = new JSONObject();
+                ok.put("ok", true);
+                ok.put("path", rel);
+                ok.put("bytes", bytes.length);
+                ok.put("text", new String(bytes, StandardCharsets.UTF_8));
+                return ok;
+            } catch (SecurityException se) {
+                return fail("permission", "没有读取 Obsidian 文件夹的权限，请重新选择文件夹");
+            } catch (Exception e) {
+                return fail("read-failed", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            }
+        }
+    }
+
     /** Obsidian 清理：删除相对路径对应的文件或目录；recursive=true 时递归删除整个附件目录。 */
     public JSONObject deleteObsidianPath(String relativePath, boolean recursive) {
         synchronized (lock) {

@@ -2664,6 +2664,9 @@ body.in-notes .task-bar { background: #07090d; border-top-color: rgba(255, 255, 
 .obs-option-text b { font-size: 12.5px; font-weight: 600; color: var(--text); line-height: 1.5; }
 .obs-option-text small { font-size: 11.5px; line-height: 1.55; color: var(--dim); }
 .obs-option-text code, .obs-maintenance code { padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.06); color: var(--text2); font-size: 11px; }
+.obs-option-compact { padding: 8px 12px; background: transparent; border-style: dashed; }
+.obs-option-compact .obs-option-text b { font-size: 12px; font-weight: 600; }
+.obs-option-compact .obs-option-text small { font-size: 11px; }
 .obs-maintenance { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 2px; }
 .obs-maintenance .btn { flex: none; color: #ffc1b8; border-color: rgba(229, 118, 106, 0.28); }
 .obs-maintenance .btn:hover:not(:disabled) { border-color: rgba(229, 118, 106, 0.5); background: rgba(229, 118, 106, 0.1); }

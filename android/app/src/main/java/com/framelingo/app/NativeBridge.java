@@ -110,6 +110,11 @@ public class NativeBridge {
     }
 
     @JavascriptInterface
+    public String readObsidianFile(String relativePath, long maxBytes) {
+        return library.readObsidianFile(relativePath, maxBytes).toString();
+    }
+
+    @JavascriptInterface
     public String deleteObsidianPath(String relativePath, boolean recursive) {
         return library.deleteObsidianPath(relativePath, recursive).toString();
     }

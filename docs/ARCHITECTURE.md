@@ -44,8 +44,8 @@
 | `public/js/note-category.js` | 自动归类纯数据：归类标签规整、`<归类>影视` 子文件夹名、`fl.classifyPrefs.v1`、归类列表与筛选 |
 | `public/js/study-log.js` | 学习日志纯数据：`fl.studyLog.v1` 规整、旧笔记按 `createdAt` 补登、新建 / 回看 / 读音事件、周一起始 42 格月历、周 / 月范围、日 / 周 / 月五档评价、当天记录 / 回看笔记查询 |
 | `public/js/study-calendar.js` | 学习日历弹窗控制器：月历切换与方向键选日、当日 / 本周 / 本月评价卡、当天记录与回看列表、点击笔记打开编辑器、关闭与聚焦管理 |
-| `public/js/obsidian-export.js` | Obsidian 导出纯逻辑：`buildObsidianPlan` / `buildObsidianPlanAsync`（按归类平行笔记文件夹 + 同级独立资产文件夹 `obsidianAssetFolderFor`、同名去重、清理非法字符；默认仅笔记，可选附件）、YAML frontmatter Markdown、`placeAudioUnderDialogue`（原声段落插在台词原文小节下方）、批注图 / 原图 / 原声 / `<标题> - 结构化数据.json` 侧车、`buildObsidianCleanupPlan`（`assetFolders` + `legacyAssetDirs` + `targets`）、根 `.framelingo-export.json`、异步分片 store ZIP（UTF-8 / CRC32 / 目录项） |
-| `public/js/obsidian-sync.js` | Obsidian 写入适配：桌面 `showDirectoryPicker` 句柄持久化（IndexedDB `kv` `obsidian.dir.v1`）与递归写入 / 清理、Android 原生逐文件写入与 `deleteObsidianPath` 递归清理、`yieldToMain` 异步分片、ZIP 生成 / 下载 / 原生保存 |
+| `public/js/obsidian-export.js` | Obsidian 导出纯逻辑：`buildObsidianPlan` / `buildObsidianPlanAsync`（按归类平行笔记文件夹 + 同级独立资产文件夹 `obsidianAssetFolderFor`、同名去重、清理非法字符；默认仅笔记，可选附件；`obsidianNoteFingerprint` 内容指纹与 `previousManifest` / `force` 增量跳过）、YAML frontmatter Markdown、`placeAudioUnderDialogue`（原声段落插在台词原文小节下方）、批注图 / 原图 / 原声 / `<标题> - 结构化数据.json` 侧车、`buildObsidianCleanupPlan`（`assetFolders` + `legacyAssetDirs` + `targets`）、根 `.framelingo-export.json`（`notes` 指纹映射）、异步分片 store ZIP（UTF-8 / CRC32 / 目录项） |
+| `public/js/obsidian-sync.js` | Obsidian 写入适配：桌面 `showDirectoryPicker` 句柄持久化（IndexedDB `kv` `obsidian.dir.v1`）/ 递归写入 / 清理 / `readObsidianManifestFs` 读取清单、Android 原生逐文件写入 / `readObsidianManifestNative` 读清单 / `deleteObsidianPath` 递归清理、`yieldToMain` 异步分片、ZIP 生成 / 下载 / 原生保存 |
 | `public/js/audio-clip.js` | 角色原声：偏好（含 `quality`）、选区规整、25ms RMS 能量包络、有声段检测、自动纠错、重采样、8ms 淡入淡出、单 / 多声道 16-bit PCM WAV 编码 / 读取、波形条、`sanitizeAudioClip(s)`（含 `quality / sampleRate / channels`）；浏览器端 `captureVideoAudio`（`ScriptProcessor` 直接抓 PCM；标准 3× 加速，高音质原速立体声） |
 | `public/js/notes.js` | 笔记列表 / 编辑器（默认先呈现预览模式，可切编辑）、Canvas 画面批注、文字批注、Markdown 预览与导出、JSON 备份导出 / 导入、原声片段播放 / 循环洗脑 / 卡片快捷播放、Android 笔记文件夹同步（含原声旁路 WAV）、浏览 / 读音计数与学习事件上报（`created` / `reviewed` / `listens`） |
 | `public/js/player.js` | 自定义控制条、逐帧、截图（可叠加 PGS）、字幕叠加、全屏 / 原生沉浸、进度拖动、倍速、音量偏好与紧凑音量浮层（容器 771–900px 单喇叭 + 竖直滑条，`ResizeObserver` 跨断点同步）、音量记忆 |
@@ -152,7 +152,8 @@ video (HTMLVideoElement)
 | `getLibrary()` | 返回视频库 / 文件夹授权 JSON |
 | `chooseVideoFolder()` / `chooseNotesFolder()` / `chooseObsidianFolder()` / `rescanFolder()` | SAF 文件夹选择（`REQ_OBSIDIAN=1004`）与重新扫描 |
 | `writeObsidianFile(relativePath, mime, base64)` | 按相对路径在已选 Obsidian 文件夹递归建目录并覆盖写入文件 |
-| `deleteObsidianPath(relativePath, recursive)` | 删除已选 Obsidian 文件夹内相对路径对应的文件 / 目录；`recursive=true` 时递归删除整个 `.assets` 目录（找不到返回 `code: "not-found"`） |
+| `readObsidianFile(relativePath, maxBytes)` | 读取已选 Obsidian 文件夹内文本文件（增量导入读取 `.framelingo-export.json` 清单），上限 2MB，返回 `{ ok, path, bytes, text }`；找不到返回 `code: "not-found"`，超限返回 `too-large` |
+| `deleteObsidianPath(relativePath, recursive)` | 删除已选 Obsidian 文件夹内相对路径对应的文件 / 目录；`recursive=true` 时递归删除整个资产文件夹 / 旧 `.assets` 目录（找不到返回 `code: "not-found"`） |
 | `finishApp()` | 首页返回键再次按下时退出 |
 | `setImmersive(on)` / `setLightBars(on)` | 沉浸模式 / 系统栏深浅色 |
 | `saveTextFile(filename, mime, text)` | 导出单篇 Markdown / JSON 到笔记文件夹 |
@@ -226,6 +227,14 @@ video (HTMLVideoElement)
 - **目录**：目标目录下 `<归类>影视/`（未归类 `未归类/`）只放 `<标题>.md`；含附件时资产写入同级独立文件夹 `obsidianAssetFolderFor(notesFolder)` = `<归类>影视资产.assets/`（未归类 → `未归类资产.assets/`），不再在笔记文件夹内部建 `<标题>.assets/`。资产文件名为 `<标题> - 批注.<ext>`、`<标题> - 原图.<ext>`、`<标题> - 原声N.<ext>`、`<标题> - 结构化数据.json`（侧车前加 `<标题> - ` 防止同归类多篇笔记重名）。仅笔记模式不创建资产文件夹。
 - **计划与清单**：`OBSIDIAN_EXPORT_VERSION = 3`；`finalizePlan` 用 `assetFolders`（按归类去重）替代 `assetDirs`，`folders` 含附件时包含笔记文件夹与资产文件夹；`buildNoteFileSteps` 的 `assetPath` 指向独立资产文件夹，Markdown 内 `![[...]]` 仍为文件名引用（Obsidian 在库内解析到资产文件夹）。
 - **清理**：`buildObsidianCleanupPlan(notes)` 返回 `{ noteCount, assetFolders, legacyAssetDirs, targets }`；`legacyAssetDirs` 按当前笔记生成旧版 `<归类>影视/<标题>.assets` 路径（含重名短 id）；`targets = [...assetFolders, ...legacyAssetDirs]`。`obsidian-sync.js` 的 `cleanupTargets` 读取 `targets`（兼容旧 `assetDirs`），桌面 `removeEntry(recursive)` / Android `deleteObsidianPath(path, true)` 逐项删除，旧版目录不存在时 NotFound / `not-found` 跳过；清理后仍以仅笔记计划刷新 `.md` 与清单。状态摘要字段为 `assetFolders / legacyAssetDirs / targetCount / removed / missing / refreshed`。
+
+### 8.9.4 增量导入（v2.4.4）
+
+- **清单**：`OBSIDIAN_EXPORT_VERSION = 4`，`.framelingo-export.json` 新增 `notes` 映射（键 `note.id || mdPath`）→ `{ path, mode, fingerprint, assetCount, exportedAt }`；`buildObsidianPlan` / `buildObsidianPlanAsync` 返回 `writtenNoteCount / skippedNoteCount / assetCount / writtenAssetCount / skippedNotePaths`。
+- **指纹**：`obsidianNoteFingerprint(note, { includeAssets })`（cyrb53 变体 `hashText`，输出 11 位 base36）覆盖 `OBSIDIAN_EXPORT_VERSION`、`mode`、id、title、sanitized category、tags、content、videoName、time、viewCount、listenCount、createdAt、updatedAt、comments[].text、strokes、analysis、baseImage / annotatedImage 的 data URL 长度与头尾 48 字符、audioClips 元数据 + data URL 长度与头尾 48 字符；不扫描整段 base64。
+- **计划**：`createPlanCtx` 接收 `previousManifest` / `force`，`manifestNotes` 复制旧 `notes` 条目；`notePlanDecision` 判断 `!force && prev && prev.fingerprint === fp && prev.mode === mode && prev.path === mdPath` 时 `recordSkipped`（不进入 `buildNoteFileSteps`，计入 `assetCount` 旧 `assetCount`），否则 `recordWritten`（只生成该篇文件并更新清单条目）。`finalizePlan` 始终写清单（`exportedAt` 更新），`folders / assetFolders` 按当前全部笔记计算；旧版无 `notes` 清单视为无标记全量。
+- **读取清单**：桌面 `obsidian-sync.js` 的 `readObsidianManifestFs(handle)`（`getFileHandle(OBSIDIAN_MANIFEST_NAME, {create:false})` + `getFile()` ≤2MB + JSON 校验 `kind === 'obsidian-export'` 且 `notes` 为对象）；Android `LibraryStore.readObsidianFile(relativePath, maxBytes)`（SAF 逐段 `findChild`、`cleanObsidianSegment` 与写入一致、`openInputStream` 读至 2MB，返回 `{ ok, path, bytes, text }`，NotFound → `not-found`，超限 → `too-large`）→ `NativeBridge.readObsidianFile` → `bridge.js readObsidianFile` → `readObsidianManifestNative()`。失败 / 旧清单均返回 null 回退全量。
+- **流程**：`runObsidianImport` 默认读取清单并传 `{ previousManifest, force: obsidianForceFull }`；ZIP 始终 `{ previousManifest: null, force: true }`；清理重写仅笔记计划得到仅笔记指纹清单。`#obs-force-full` 一次性开关成功后复位；`status()` 增加 `forceFull`，`lastResult` 含 `writtenNoteCount / skippedNoteCount / writtenAssetCount / forceFull`。进度阶段文案「正在检查笔记 x / y」，结果区分全部跳过与部分更新。
 
 ## 9. 隐私与安全
 

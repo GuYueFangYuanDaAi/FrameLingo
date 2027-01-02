@@ -1032,6 +1032,13 @@
             <small>默认关闭：只生成 <code>.md</code> 笔记；开启后资产单独放入同级的 <code>&lt;归类&gt;影视资产.assets/</code> 文件夹，不与笔记混放。</small>
           </span>
         </label>
+        <label class="obs-option obs-option-compact" for="obs-force-full">
+          <input id="obs-force-full" type="checkbox">
+          <span class="obs-option-text">
+            <b>本次全量重导（忽略已导入标记）</b>
+            <small>默认只写入新增或有变化的笔记；勾选后忽略指纹标记，重新写入全部笔记与资产（一次性，完成后自动恢复）。</small>
+          </span>
+        </label>
         <p class="obs-hint" id="obs-format-hint">目录结构：<code>&lt;归类&gt;影视/</code>（未归类 → <code>未归类/</code>）平行排列；默认每篇只生成轻量 <code>.md</code> 笔记。</p>
       </section>
       <section class="obs-card">

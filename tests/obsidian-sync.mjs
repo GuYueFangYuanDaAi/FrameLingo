@@ -273,7 +273,18 @@ async function main() {
       assert.equal(manifest.assetCount, 0);
       assert.deepEqual(manifest.assetFolders, []);
       assert.equal(manifest.noteCount, 4);
+      assert.equal(manifest.version, 4);
       assert.deepEqual(plan.assetFolders, []);
+      assert.equal(Object.keys(manifest.notes).length, 4);
+      assert.equal(manifest.notes.fs_note_1.path, MD1);
+      assert.equal(manifest.notes.fs_note_1.mode, 'notes');
+      assert.equal(manifest.notes.fs_note_1.assetCount, 0);
+      assert.match(manifest.notes.fs_note_1.fingerprint, /^[a-z0-9]{8,}$/);
+      assert.equal(plan.writtenNoteCount, 4);
+      assert.equal(plan.skippedNoteCount, 0);
+      assert.equal(plan.writtenAssetCount, 0);
+      assert.equal(OE.obsidianNoteFingerprint(notes[0], { includeAssets: false }), manifest.notes.fs_note_1.fingerprint);
+      assert.notEqual(OE.obsidianNoteFingerprint(notes[0], { includeAssets: true }), manifest.notes.fs_note_1.fingerprint, '仅笔记 / 含附件模式指纹应不同');
 
       // ---- 清理计划：新结构独立资产文件夹（按归类去重）+ 旧版每篇笔记内的 .assets 目录 ----
       const cleanup = OE.buildObsidianCleanupPlan(notes);
@@ -314,7 +325,14 @@ async function main() {
       const fullManifest = JSON.parse(full.files.find((f) => f.path === OE.OBSIDIAN_MANIFEST_NAME).data);
       assert.equal(fullManifest.mode, 'full');
       assert.equal(fullManifest.assetCount, 10);
-      assert.equal(fullManifest.version, 3);
+      assert.equal(fullManifest.version, 4);
+      assert.equal(fullManifest.notes.fs_note_1.mode, 'full');
+      assert.equal(fullManifest.notes.fs_note_1.assetCount, 3);
+      assert.equal(fullManifest.notes.fs_note_2.assetCount, 2);
+      assert.equal(fullManifest.notes.fs_note_dup.assetCount, 3, '重名笔记也有独立清单条目');
+      assert.equal(full.writtenNoteCount, 4);
+      assert.equal(full.skippedNoteCount, 0);
+      assert.equal(full.writtenAssetCount, 10);
       assert.deepEqual(fullManifest.assetFolders, ['老友记影视资产.assets', '另一部剧影视资产.assets', '未归类资产.assets']);
       assert.deepEqual(full.assetFolders, fullManifest.assetFolders);
       assert.ok(full.folders.includes(ASSET1), '资产文件夹与归类笔记文件夹平行（同级）');
@@ -339,6 +357,70 @@ async function main() {
       assert.equal(sidecar.files.audio[0].name, WAV_PATH.split('/').pop());
       assert.equal(sidecar.files.annotatedImage, ANN_PATH);
       assert.equal(sidecar.files.originalImage, ORIG_PATH);
+
+      // ---- 增量导入：指纹相同直接跳过；仅变化笔记生成文件；force 忽略标记 ----
+      const incPlan = OE.buildObsidianPlan(notes, { exportedAt: NOW + 1000, previousManifest: manifest });
+      assert.equal(incPlan.writtenNoteCount, 0);
+      assert.equal(incPlan.skippedNoteCount, 4);
+      assert.equal(incPlan.assetCount, 0);
+      assert.equal(incPlan.files.length, 1, '全部跳过时只重写清单');
+      assert.equal(incPlan.files[0].path, OE.OBSIDIAN_MANIFEST_NAME);
+      assert.deepEqual(incPlan.skippedNotePaths.sort(), [MD1, '另一部剧影视/另一部剧 第一集.md', '未归类/未归类笔记.md', incPlan.skippedNotePaths.find((p) => /老友记影视\/老友记 S01E03 · 今晚的月色真美 \(.+\)\.md$/.test(p))].sort());
+      const incManifest = JSON.parse(incPlan.files[0].data);
+      assert.equal(incManifest.notes.fs_note_1.fingerprint, manifest.notes.fs_note_1.fingerprint);
+      assert.equal(incManifest.notes.fs_note_1.path, MD1);
+      assert.equal(incManifest.exportedAt, new Date(NOW + 1000).toISOString());
+      const asyncInc = await OE.buildObsidianPlanAsync(notes, { exportedAt: NOW + 1000, previousManifest: manifest, yieldFn: async () => {} });
+      assert.deepEqual(asyncInc.files.map((f) => f.path), incPlan.files.map((f) => f.path));
+      assert.deepEqual(asyncInc.files.map((f) => f.data), incPlan.files.map((f) => f.data));
+
+      const changedNotes = notes.map((n) => ({ ...n }));
+      changedNotes[0].content = `${changedNotes[0].content}\n\n**补充**：新增一行。`;
+      changedNotes[0].updatedAt = NOW + 5000;
+      const incChanged = OE.buildObsidianPlan(changedNotes, { exportedAt: NOW + 2000, previousManifest: manifest });
+      assert.equal(incChanged.writtenNoteCount, 1);
+      assert.equal(incChanged.skippedNoteCount, 3);
+      assert.deepEqual(incChanged.files.map((f) => f.path).sort(), [MD1, OE.OBSIDIAN_MANIFEST_NAME].sort(), '仅变化笔记的 .md + 清单');
+      assert.ok(incChanged.files.some((f) => f.path === MD1 && f.data.includes('新增一行')));
+      const incChangedManifest = JSON.parse(incChanged.files.find((f) => f.path === OE.OBSIDIAN_MANIFEST_NAME).data);
+      assert.notEqual(incChangedManifest.notes.fs_note_1.fingerprint, manifest.notes.fs_note_1.fingerprint);
+      assert.equal(incChangedManifest.notes.fs_note_2.fingerprint, manifest.notes.fs_note_2.fingerprint, '未变化条目保留并保持指纹');
+
+      // 含附件增量：全部未变 → 仅清单；改一篇 → 只重写该篇 md + 资产 + 侧车
+      const fullInc = OE.buildObsidianPlan(notes, { exportedAt: NOW + 3000, includeAssets: true, previousManifest: fullManifest });
+      assert.equal(fullInc.writtenNoteCount, 0);
+      assert.equal(fullInc.skippedNoteCount, 4);
+      assert.equal(fullInc.assetCount, 10);
+      assert.equal(fullInc.files.length, 1);
+      assert.deepEqual(fullInc.assetFolders, fullManifest.assetFolders);
+      const fullChangedNotes = notes.map((n) => ({ ...n }));
+      fullChangedNotes[0] = { ...fullChangedNotes[0], content: `${fullChangedNotes[0].content}\n\n改动`, updatedAt: NOW + 6000 };
+      const fullIncChanged = OE.buildObsidianPlan(fullChangedNotes, { exportedAt: NOW + 4000, includeAssets: true, previousManifest: fullManifest });
+      assert.equal(fullIncChanged.writtenNoteCount, 1);
+      assert.equal(fullIncChanged.skippedNoteCount, 3);
+      assert.deepEqual(fullIncChanged.files.map((f) => f.path).sort(), [MD1, ANN_PATH, ORIG_PATH, WAV_PATH, SIDECAR_PATH, OE.OBSIDIAN_MANIFEST_NAME].sort());
+      assert.equal(fullIncChanged.assetCount, 10);
+      assert.equal(fullIncChanged.writtenAssetCount, 3);
+
+      // force 忽略标记全量生成；旧版无 notes 清单也全部重写
+      const forced = OE.buildObsidianPlan(notes, { exportedAt: NOW + 5000, previousManifest: manifest, force: true });
+      assert.equal(forced.writtenNoteCount, 4);
+      assert.equal(forced.skippedNoteCount, 0);
+      assert.equal(forced.files.length, 5);
+      const legacyManifest = { ...manifest };
+      delete legacyManifest.notes;
+      const afterLegacy = OE.buildObsidianPlan(notes, { exportedAt: NOW + 6000, previousManifest: legacyManifest });
+      assert.equal(afterLegacy.writtenNoteCount, 4);
+      assert.equal(afterLegacy.skippedNoteCount, 0);
+
+      // 指纹灵敏度：正文 / 标签 / 原声 / 图片 / 批注 / 模式变化都会变化
+      const baseFp = OE.obsidianNoteFingerprint(notes[0], { includeAssets: false });
+      assert.notEqual(baseFp, OE.obsidianNoteFingerprint({ ...notes[0], content: 'changed' }, { includeAssets: false }));
+      assert.notEqual(baseFp, OE.obsidianNoteFingerprint({ ...notes[0], tags: ['新标签'] }, { includeAssets: false }));
+      assert.notEqual(baseFp, OE.obsidianNoteFingerprint({ ...notes[0], annotatedImage: `data:image/png;base64,${IMG_ORIG}` }, { includeAssets: false }));
+      assert.notEqual(baseFp, OE.obsidianNoteFingerprint({ ...notes[0], comments: [{ id: 'c1', text: '改过的批注' }] }, { includeAssets: false }));
+      assert.notEqual(baseFp, OE.obsidianNoteFingerprint({ ...notes[0], audioClips: [{ ...notes[0].audioClips[0], text: '改过的台词' }] }, { includeAssets: false }));
+      assert.equal(baseFp, OE.obsidianNoteFingerprint(notes[0], { includeAssets: false }), '相同输入指纹稳定');
 
       // ---- 异步分片计划：与同步计划逐文件一致，并回调进度 / 让出主线程 ----
       let yields = 0;
@@ -440,7 +522,7 @@ async function main() {
       assert.equal(await page.locator('#obs-include-assets').isChecked(), false, '默认不应勾选附件');
       assert.match(await page.locator('#obs-format-hint').innerText(), /只生成轻量 \.md 笔记/);
       assert.equal(await page.locator('#obs-progress-track').getAttribute('role'), 'progressbar');
-      await page.screenshot({ path: path.join(SHOT_DIR, 'v243-obsidian-modal.png'), animations: 'disabled' });
+      await page.screenshot({ path: path.join(SHOT_DIR, 'v244-obsidian-modal.png'), animations: 'disabled' });
       await page.keyboard.press('Escape');
       await page.locator('#modal-obsidian').waitFor({ state: 'hidden' });
       assert.equal(await page.evaluate(() => window.__frameLingo.state.view), 'workspace');
@@ -484,7 +566,24 @@ async function main() {
       assert.ok(!mdOnly.includes('![['));
       assert.ok(!mdOnly.includes('data:image'));
       await clearToasts(page);
-      await page.screenshot({ path: path.join(SHOT_DIR, 'v243-obsidian-imported.png'), animations: 'disabled' });
+      await page.screenshot({ path: path.join(SHOT_DIR, 'v244-obsidian-imported.png'), animations: 'disabled' });
+
+      // 增量导入：内容未变化时再次导入直接跳过全部笔记，不重写 Markdown，仅更新清单
+      await page.click('#obs-import-btn');
+      await waitFn(page, () => {
+        const st = window.__frameLingo.obsidian.status();
+        return st.lastResult?.kind === 'direct' && st.lastResult?.writtenNoteCount === 0 && st.lastResult?.skippedNoteCount === 3 && !st.busy;
+      }, 15000, 'incremental skip notes-only');
+      assert.match(await page.locator('#obs-result').innerText(), /没有需要更新的笔记/);
+      assert.match(await page.locator('#obs-result').innerText(), /3 篇笔记都没有变化/);
+      status = await page.evaluate(() => window.__frameLingo.obsidian.status());
+      assert.equal(status.lastResult.files, 1, '全部跳过时只更新清单');
+      assert.equal(status.lastResult.writtenNoteCount, 0);
+      assert.equal(status.lastResult.skippedNoteCount, 3);
+      assert.equal(await page.evaluate(() => window.__pickCalls), 1);
+      const skippedTree = await readOpfsTree(page, 'vault-test');
+      assert.deepEqual(Object.keys(skippedTree).sort(), notesOnlyExpected.files.map((f) => f.path).sort());
+      assert.equal(skippedTree['老友记影视/老友记 S01E03 · 今晚的月色真美.md'].text, mdOnly);
 
       // 勾选附件 → 含附件导入（字节完整，资产单独放在与笔记文件夹同级的独立资产文件夹）
       await page.check('#obs-include-assets');
@@ -543,15 +642,59 @@ async function main() {
       assert.deepEqual(Object.keys(tree).sort(), notesOnlyExpected.files.map((f) => f.path).sort(), '清理后应保留全部 Markdown 与清单');
       assert.equal(tree['老友记影视/老友记 S01E03 · 今晚的月色真美.md'].text, mdOnly, '清理后 Markdown 应刷新为无附件嵌入的轻量版本');
       await clearToasts(page);
-      await page.screenshot({ path: path.join(SHOT_DIR, 'v243-obsidian-cleaned.png'), animations: 'disabled' });
+      await page.screenshot({ path: path.join(SHOT_DIR, 'v244-obsidian-cleaned.png'), animations: 'disabled' });
 
-      // 再次导入：不再弹选择器，直接覆盖更新
+      // 清理后清单已是仅笔记指纹：再次导入全部跳过，不弹选择器
       await page.click('#obs-import-btn');
       await waitFn(page, () => {
         const st = window.__frameLingo.obsidian.status();
-        return st.lastResult?.ok === true && st.lastResult?.kind === 'direct' && st.lastResult?.mode === 'notes' && !st.busy;
-      }, 15000, 'second notes import');
+        return st.lastResult?.ok === true && st.lastResult?.kind === 'direct' && st.lastResult?.mode === 'notes' && st.lastResult?.writtenNoteCount === 0 && st.lastResult?.skippedNoteCount === 3 && !st.busy;
+      }, 15000, 'second notes import skipped');
+      assert.match(await page.locator('#obs-result').innerText(), /没有需要更新的笔记/);
       assert.equal(await page.evaluate(() => window.__pickCalls), 1, '已选目录后再次导入应直接复用，不再弹选择器');
+
+      // 新增一篇笔记后再导入：只写新增笔记的 .md + 清单，其它 3 篇直接跳过
+      await page.evaluate(() => {
+        window.__frameLingo.notes.notes.push({
+          id: 'fs_note_new', title: '新增增量笔记', category: '老友记', tags: ['测试'], content: '## 台词原文\n\n> 新增内容\n\n## 生词与表达\n\n- **新**：new', videoName: 'new.mp4', time: 1,
+          viewCount: 0, listenCount: 0, baseImage: '', annotatedImage: '', audioClips: [], comments: [], strokes: [], createdAt: Date.now() - 1000, updatedAt: Date.now(),
+        });
+      });
+      await page.click('#obs-import-btn');
+      await waitFn(page, () => {
+        const st = window.__frameLingo.obsidian.status();
+        return st.lastResult?.kind === 'direct' && st.lastResult?.writtenNoteCount === 1 && st.lastResult?.skippedNoteCount === 3 && !st.busy;
+      }, 15000, 'incremental new note');
+      assert.match(await page.locator('#obs-result').innerText(), /已导入 1 篇笔记/);
+      assert.match(await page.locator('#obs-result').innerText(), /跳过 3 篇未变化/);
+      status = await page.evaluate(() => window.__frameLingo.obsidian.status());
+      assert.equal(status.lastResult.files, 2, '只写新增笔记 .md + 清单');
+      tree = await readOpfsTree(page, 'vault-test');
+      assert.ok(tree['老友记影视/新增增量笔记.md']);
+      assert.match(tree['老友记影视/新增增量笔记.md'].text, /新增内容/);
+      assert.equal(tree['老友记影视/老友记 S01E03 · 今晚的月色真美.md'].text, mdOnly, '未变化笔记不被重写');
+      assert.equal(Object.keys(tree).filter((k) => k.endsWith('.md')).length, 4);
+      const incrementalManifest = JSON.parse(tree[OE.OBSIDIAN_MANIFEST_NAME].text);
+      assert.equal(incrementalManifest.notes.fs_note_new.mode, 'notes');
+      assert.equal(incrementalManifest.notes.fs_note_new.path, '老友记影视/新增增量笔记.md');
+      assert.equal(incrementalManifest.noteCount, 4);
+
+      // 本次全量重导：忽略标记重新写入全部 4 篇；成功后一次性开关自动恢复未勾选
+      await page.check('#obs-force-full');
+      assert.equal(await page.evaluate(() => window.__frameLingo.obsidian.status().forceFull), true);
+      await page.click('#obs-import-btn');
+      await waitFn(page, () => {
+        const st = window.__frameLingo.obsidian.status();
+        return st.lastResult?.kind === 'direct' && st.lastResult?.writtenNoteCount === 4 && st.lastResult?.skippedNoteCount === 0 && !st.busy;
+      }, 15000, 'force full reimport');
+      assert.match(await page.locator('#obs-result').innerText(), /已导入 4 篇笔记/);
+      status = await page.evaluate(() => window.__frameLingo.obsidian.status());
+      assert.equal(status.lastResult.forceFull, true);
+      assert.equal(status.forceFull, false, '全量重导完成后自动恢复增量模式');
+      assert.equal(await page.locator('#obs-force-full').isChecked(), false, '全量重导复选框自动取消');
+      assert.equal(status.lastResult.files, 5, '4 篇 .md + 清单');
+      tree = await readOpfsTree(page, 'vault-test');
+      assert.equal(Object.keys(tree).filter((k) => k.endsWith('.md')).length, 4);
       // 关闭模态框：关闭按钮只关模态框
       await page.click('#modal-obsidian [data-close="obsidian"]');
       await page.locator('#modal-obsidian').waitFor({ state: 'hidden' });
@@ -681,6 +824,19 @@ async function main() {
             state.files[rel] = { mime, size: bytes.length, head: Array.from(bytes.slice(0, 4)), base64: String(b64 || '') };
             return JSON.stringify({ ok: true, path: rel, bytes: bytes.length });
           },
+          readObsidianFile: (rel, maxBytes) => {
+            state.calls.push(['read', rel]);
+            if (!state.library.hasObsidianFolder) return JSON.stringify({ ok: false, code: 'no-folder', error: '还没有指定 Obsidian 文件夹' });
+            const f = state.files[rel];
+            if (!f) return JSON.stringify({ ok: false, code: 'not-found', path: rel, error: '未找到' });
+            try {
+              const bin = atob(f.base64 || '');
+              const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+              if (maxBytes && bytes.length > maxBytes) return JSON.stringify({ ok: false, code: 'too-large', error: '文件超过读取上限' });
+              return JSON.stringify({ ok: true, path: rel, bytes: bytes.length, text: new TextDecoder().decode(bytes) });
+            } catch { return JSON.stringify({ ok: false, code: 'read-failed', error: 'read failed' }); }
+          },
           deleteObsidianPath: (rel, recursive) => {
             state.calls.push(['delete', rel, !!recursive]);
             if (!state.library.hasObsidianFolder) return JSON.stringify({ ok: false, code: 'no-folder', error: '还没有指定 Obsidian 文件夹' });
@@ -733,6 +889,17 @@ async function main() {
       assert.match(await page.locator('#obs-result').innerText(), /仅笔记/);
       let pctLog = await readProgressLog(page);
       assert.ok(pctLog.includes('100%') && pctLog.some((x) => x !== '0%' && x !== '100%'), `Android 进度应显示中间值：${pctLog}`);
+
+      // 增量：Android 原生 readObsidianFile 读取清单，未变化时再次导入全部跳过
+      await page.click('#obs-import-btn');
+      await waitFn(page, () => {
+        const st = window.__frameLingo.obsidian.status();
+        return st.lastResult?.kind === 'direct' && st.lastResult?.writtenNoteCount === 0 && st.lastResult?.skippedNoteCount === 3 && !st.busy;
+      }, 12000, 'android incremental skip');
+      assert.match(await page.locator('#obs-result').innerText(), /没有需要更新的笔记/);
+      res = await page.evaluate(() => window.__fakeObs);
+      assert.ok(res.calls.some((c) => Array.isArray(c) && c[0] === 'read' && c[1] === OE.OBSIDIAN_MANIFEST_NAME), 'Android 增量应通过 readObsidianFile 读取清单');
+      assert.deepEqual(Object.keys(res.files).sort(), keys, '全部跳过时目标文件集合保持不变');
 
       // 勾选附件 → 含附件导入
       await page.check('#obs-include-assets');
@@ -800,7 +967,7 @@ async function main() {
       assert.equal(await page.evaluate(() => window.__frameLingo.handleBack()), true);
       await page.locator('#modal-obsidian').waitFor({ state: 'hidden' });
       assert.equal(await page.evaluate(() => window.__frameLingo.state.appMode), 'notes');
-      await page.screenshot({ path: path.join(SHOT_DIR, 'v243-obsidian-native-notes-mode.png'), animations: 'disabled' });
+      await page.screenshot({ path: path.join(SHOT_DIR, 'v244-obsidian-native-notes-mode.png'), animations: 'disabled' });
       assert.deepEqual(errors, [], 'O4 无脚本错误');
       await context.close();
       currentPage = null;

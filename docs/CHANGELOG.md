@@ -1,6 +1,15 @@
 # 更新日志
 
-本项目遵循按版本号递增的迭代记录。当前版本 **v2.4.3**。
+本项目遵循按版本号递增的迭代记录。当前版本 **v2.4.4**。
+
+## v2.4.4（2027-01-02）— Obsidian 增量导入：内容指纹跳过未变化笔记
+
+- **清单与指纹**：`OBSIDIAN_EXPORT_VERSION = 4`，`.framelingo-export.json` 新增 `notes` 映射（id → `{ path, mode, fingerprint, assetCount, exportedAt }`）；`obsidianNoteFingerprint(note, { includeAssets })` 用 cyrb53 哈希覆盖导出相关字段（标题 / 归类 / 标签 / 正文 / 视频 / 时间 / 浏览读音 / 时间戳 / 批注 / 笔画 / `analysis` / 图片与原声 data URL 长度与头尾片段）与模式 / 版本，不扫描整段 base64。
+- **增量计划**：`buildObsidianPlan` / `buildObsidianPlanAsync` 支持 `previousManifest` / `force`；指纹、模式、路径相同则跳过（不解析、不写 `.md` / 资产，仅重写更新后的清单并保留旧条目）；变化笔记只写自身文件；返回 `writtenNoteCount / skippedNoteCount / assetCount / writtenAssetCount / skippedNotePaths`；旧版无 `notes` 清单 / 缺失 / 损坏自动全量。ZIP 导入包始终完整导出；清理后写入仅笔记指纹。
+- **读取清单**：桌面 `readObsidianManifestFs`（FSA `getFile()`）；Android 新增 `LibraryStore.readObsidianFile(relativePath, maxBytes)` → `NativeBridge.readObsidianFile` → `bridge.js` → `readObsidianManifestNative`（SAF 读 UTF-8，上限 2MB，NotFound → `not-found`）。
+- **界面**：弹窗新增 `#obs-force-full`「本次全量重导（忽略已导入标记）」（一次性，成功后 / 打开弹窗 / 清理后自动复位）；进度阶段显示「正在检查笔记 x / y」；全部跳过显示「没有需要更新的笔记（全部 N 篇都没有变化，已跳过未重写，仅更新清单）」；部分更新显示「已导入 X 篇笔记 · …」+「跳过 S 篇未变化；本次写入 F 个文件」；截图 `v244-obsidian-modal.png`、`v244-obsidian-imported.png`、`v244-obsidian-cleaned.png`、`v244-obsidian-native-notes-mode.png`。
+- **测试**：`tests/obsidian-sync.mjs` 5 步扩充（O1 指纹 / 全跳过 / 单篇更新 / 含附件增量 / `force` / 旧清单回退；O2 桌面再次导入全跳过、清理后跳过、新增 1 篇只写 1 篇、全量重导 4 篇后复位；O4 Android 假桥补 `readObsidianFile` 并验证增量跳过）；`npm test` 共 **14 套 139 步全部通过**。
+- **版本 / APK**：`2.4.4` / `versionCode 20`；UA 保持 `framelingo/2.4`、`framelingo-android/2.4`；APK 7,083,239 字节，构建时间 2027-01-02 18:15:27，SHA-256 `068a3f67216ba935dc95e8ae936db3afef4d6205ee5587672d3efd011963b882`；`public/` 30 个文件经 `syncWebAssets` 同步并逐文件一致。
 
 ## v2.4.3（2026-12-29）— 笔记与资产分开：独立资产文件夹
 

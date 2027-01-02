@@ -4,8 +4,8 @@
 // - ZIP：纯 JS store ZIP，桌面下载 / 安卓写入已选 Obsidian 文件夹
 // - 所有写 / 清理循环都分片让出主线程（yieldToMain），避免长时间卡住界面
 import { dbKvGet, dbKvSet, dbKvDelete } from './db.js';
-import { writeObsidianFile, deleteObsidianPath } from './bridge.js';
-import { buildObsidianZipAsync, obsidianZipName, bytesToBase64 } from './obsidian-export.js';
+import { writeObsidianFile, readObsidianFile, deleteObsidianPath } from './bridge.js';
+import { OBSIDIAN_MANIFEST_NAME, buildObsidianZipAsync, obsidianZipName, bytesToBase64 } from './obsidian-export.js';
 
 export const OBSIDIAN_HANDLE_KEY = 'obsidian.dir.v1';
 const enc = new TextEncoder();
@@ -32,6 +32,28 @@ export async function storeObsidianHandle(handle) {
     else await dbKvDelete(OBSIDIAN_HANDLE_KEY);
     return true;
   } catch { return false; }
+}
+
+/** 读取上一次导入留下的清单（桌面 FSA）；没有 / 损坏 / 旧版无指纹字段时返回 null（按首次全量处理）。 */
+export async function readObsidianManifestFs(handle) {
+  if (!handle) return null;
+  try {
+    const fh = await handle.getFileHandle(OBSIDIAN_MANIFEST_NAME, { create: false });
+    const file = await fh.getFile();
+    if (!file || Number(file.size) > 2 * 1024 * 1024) return null;
+    const parsed = JSON.parse(await file.text());
+    return parsed && parsed.kind === 'obsidian-export' && parsed.notes && typeof parsed.notes === 'object' ? parsed : null;
+  } catch { return null; }
+}
+
+/** 读取上一次导入留下的清单（Android 原生 readObsidianFile）；没有 / 损坏 / 旧版无指纹字段时返回 null。 */
+export function readObsidianManifestNative() {
+  try {
+    const res = readObsidianFile(OBSIDIAN_MANIFEST_NAME, 2 * 1024 * 1024);
+    if (!res?.ok || typeof res.text !== 'string') return null;
+    const parsed = JSON.parse(res.text);
+    return parsed && parsed.kind === 'obsidian-export' && parsed.notes && typeof parsed.notes === 'object' ? parsed : null;
+  } catch { return null; }
 }
 
 export async function pickObsidianFsHandle() {

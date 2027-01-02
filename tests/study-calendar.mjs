@@ -291,9 +291,25 @@ async function main() {
       const { context, page, errors } = await newPage();
       currentPage = page;
       const today = SL.todayKey();
-      const day2 = SL.addDays(today, -2);
-      const day3 = SL.addDays(today, -3);
-      const day8 = SL.addDays(today, -8);
+      // 选择一个一定在当前月历 42 格内的较早日期：月初时「-8 天」可能落到上月补格之外（测试曾因此随日期偶发失败）
+      const todayMonth = SL.buildMonthGrid(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1);
+      const gridKeys = new Set(todayMonth.map((c) => c.key));
+      const usedKeys = new Set([today]);
+      const pickEarlier = (preferred) => {
+        const candidates = [];
+        for (let d = preferred; d >= 1; d -= 1) candidates.push(-d);
+        for (let d = preferred + 1; d <= 40; d += 1) candidates.push(-d);
+        for (const off of candidates) {
+          const k = SL.addDays(today, off);
+          if (gridKeys.has(k) && !usedKeys.has(k)) { usedKeys.add(k); return k; }
+        }
+        const k = SL.addDays(today, -preferred);
+        usedKeys.add(k);
+        return k;
+      };
+      const day2 = pickEarlier(2);
+      const day3 = pickEarlier(3);
+      const day8 = pickEarlier(8);
       const specs = [
         { id: 'cal_note_today', title: '今天记录的笔记', key: today, hour: 9, cat: '老友记' },
         { id: 'cal_note_recent', title: '两天前的笔记', key: day2, hour: 11, cat: '老友记' },

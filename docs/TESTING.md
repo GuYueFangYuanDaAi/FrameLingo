@@ -30,7 +30,7 @@ npm test          # 14 套离线端到端测试，共 139 步
 | `npm run test:embedded` | `tests/embedded-subs.mjs` | 15 |
 | `npm run test:pgs` | `tests/pgs.mjs` | 12 |
 
-最近一次全量结果（v2.4.3）：**14 套 139 步全部通过**。
+最近一次全量结果（v2.4.4）：**14 套 139 步全部通过**。
 
 ## 各套覆盖范围
 
@@ -73,7 +73,7 @@ npm test          # 14 套离线端到端测试，共 139 步
 
 - K1 纯模块：`dateKeyOf` / `addDays`（跨年）/ `parseDateKey` 非法日期；`weekRangeOf` 周一起始、`monthRangeOf` 月末与闰年、`buildMonthGrid` 42 格；`normalizeStudyLog` 规整与非法键丢弃；`recordStudyEvent` 新建 / 回看 / 读音计数与同日回看去重；`seedStudyLogFromNotes` 按 `createdAt` 补登且不覆盖既有计数；五档日 / 周 / 月评价与得分（新建 ×10 + 回看 ×3 + 读音 ×1）；`notesRecordedOnDay` / `notesReviewedOnDay`。
 - K2 桌面空日历：笔记栏 `#btn-notes-calendar` 打开 `#modal-calendar`；42 格、今天默认选中、三张「未开始」评价卡与空态文案、当天记录 0 篇且回看区隐藏；上 / 下月与今天切换；Esc、返回键、关闭按钮关闭且停留在工作区。
-- K3 学习记录与评价：4 篇种子笔记（今天 / 前两天 / 本周早先 / 八天前）+ 已有日志 → 补登后当天计数保留既有回看与读音；日历格子与三张评价卡和纯模块结果一致；点击日期切换当天详情，点击今天恢复回看列表；点击笔记打开编辑器并记回看 +1；`countListen`、新建笔记（fresh 会话不计读音）、再回看与读音后日志、评价等级实时更新并写入 `fl.studyLog.v1`；刷新后保留。
+- K3 学习记录与评价：4 篇种子笔记（今天 / 前两天 / 本周早先 / 八天前；较早日期优先从当前月历 42 格内挑选，避免月初「-8 天」落到上月补格之外导致偶发失败）+ 已有日志 → 补登后当天计数保留既有回看与读音；日历格子与三张评价卡和纯模块结果一致；点击日期切换当天详情，点击今天恢复回看列表；点击笔记打开编辑器并记回看 +1；`countListen`、新建笔记（fresh 会话不计读音）、再回看与读音后日志、评价等级实时更新并写入 `fl.studyLog.v1`；刷新后保留。
 - K4 手机 390×844：日历入口与弹层在屏内，月历在上、评价 / 笔记在下单列，42 格可点，无横向溢出；点日期后返回键关闭并停留工作区。截图 `v23-calendar-mobile.png`。
 - K5 笔记模式顶部「学习日历」入口：桌面 1440×900 生成笔记后切到笔记模式，断言 `#nv-calendar-btn` 文字 / 图标 / `aria-label`、不压标题区与右侧控制条、在视口与头部内、中心在视口中心 ±60px 内且与右侧控制条同排垂直居中、无横向溢出；点击打开 `#modal-calendar` 且 `appMode` 仍为 `notes`、今天 `created=1`、评价「稳定」、当天记录列出测试笔记；Esc 与 `handleBack()` 只关日历并留在笔记模式；从日历点当天笔记打开编辑器、关闭后回到笔记模式且卡片 `data-views=1`；手机 390×844 笔记模式中按钮为 36×34 图标（文字隐藏）、在屏内、控制条上方、无横向溢出，打开日历后返回键只关日历。截图 `v232-notes-mode-calendar-entry.png`、`v232-notes-mode-calendar-open.png`、`v232-notes-mode-calendar-mobile.png`。
 - K6 运行期无脚本 / 控制台错误。另截图 `v23-calendar-empty.png`、`v23-calendar-activity.png`、`v23-calendar-mobile.png`。
@@ -88,11 +88,11 @@ npm test          # 14 套离线端到端测试，共 139 步
 
 ### 9. `tests/obsidian-sync.mjs`（5 步）
 
-- O1 纯模块：默认 `buildObsidianPlan`（`OBSIDIAN_EXPORT_VERSION = 3`）仅笔记（仅 `.md` + 清单、无资产文件夹、无 `![[`、frontmatter `attachments: false`、保留原声台词与批注、清单 `mode: "notes"` / `assetFolders: []`）；**语音位置**——仅笔记与含附件模式下 `## 原声` 都位于 `## 台词原文` 之后、`## 生词与表达` / `## 语法与语感` 之前且 `## 我的批注` 在最后；`placeAudioUnderDialogue` 覆盖无 `## 台词原文` 回退正文末尾、遇到 `---` 分隔线、空正文边界；`buildObsidianCleanupPlan` 给出 3 个独立资产文件夹 + 4 个旧版每篇 `.assets` 目录（含重名短 id）作为 `targets`；`includeAssets: true` 时计划 / 清单 `assetFolders` 列出独立资产文件夹 `老友记影视资产.assets` / `另一部剧影视资产.assets` / `未归类资产.assets`，附件写入同级资产文件夹且笔记文件夹内无 `.assets`，侧车为 `<标题> - 结构化数据.json`，附件字节与源一致、侧车不含二进制；`buildObsidianPlanAsync` 与同步计划逐文件一致并多次让出；`buildObsidianZipAsync` 与同步 ZIP 字节一致；store ZIP UTF-8 / CRC32 / 目录项。
-- O2 桌面直写（OPFS 模拟 FSA）：`#modal-obsidian` 默认复选框未勾选；首次一键导入只写 3 篇 `.md` + 清单；`#obs-progress` 进度日志包含中间百分比并停在 100%、`aria-valuenow=100`；勾选附件后写入全部文件（WAV 原字节），资产位于同级 `老友记影视资产.assets/` 等，笔记文件夹内只有 `.md`；点「清理已导入附件」确认后删除 3 个独立资产文件夹（旧版目录不存在跳过）、Markdown 刷新为无附件嵌入的轻量版本、复选框自动取消；状态 `assetFolders=3 / legacyAssetDirs=3 / targetCount=6`；再次导入复用授权不弹选择器。
-- O3 桌面 ZIP：默认仅笔记 ZIP（无资产文件夹、结果「仅笔记」、进度含中间值）；勾选附件后 ZIP 含独立资产文件夹内的批注图 / 原图 / WAV 原字节 / `<标题> - 结构化数据.json`；Esc 关闭。
-- O4 Android 假原生桥：笔记模式入口打开；默认仅笔记导入只写 `.md` + 清单（进度含中间值）；勾选附件后写入 `<归类>影视资产.assets/`（含 WAV 原字节，笔记文件夹内无资产）；清理调用 6 次 `deleteObsidianPath(path, true)`（3 个独立资产文件夹 + 3 个旧版目录，旧版返回 `not-found` 跳过）实际删除 3 个资产文件夹并刷新轻量笔记、自动回仅笔记；仅笔记 ZIP 写入已选文件夹（`application/zip` / PK 头 / 解包无资产）；返回键只关模态框并留在笔记模式。
-- O5 运行期无脚本错误。截图 `v243-obsidian-modal.png`、`v243-obsidian-imported.png`、`v243-obsidian-cleaned.png`、`v243-obsidian-native-notes-mode.png`。
+- O1 纯模块：默认 `buildObsidianPlan`（`OBSIDIAN_EXPORT_VERSION = 4`）仅笔记（仅 `.md` + 清单、无资产文件夹、无 `![[`、frontmatter `attachments: false`、保留原声台词与批注、清单 `mode: "notes"` / `assetFolders: []` / `notes` 映射包含 4 篇的 `path / mode / fingerprint / assetCount / exportedAt`）；**语音位置**——仅笔记与含附件模式下 `## 原声` 都位于 `## 台词原文` 之后、`## 生词与表达` / `## 语法与语感` 之前且 `## 我的批注` 在最后；`placeAudioUnderDialogue` 覆盖无 `## 台词原文` 回退正文末尾、遇到 `---` 分隔线、空正文边界；`buildObsidianCleanupPlan` 给出 3 个独立资产文件夹 + 4 个旧版每篇 `.assets` 目录作为 `targets`；`includeAssets: true` 时独立资产文件夹 / 侧车 `<标题> - 结构化数据.json` / 附件字节断言保持；**增量**——`obsidianNoteFingerprint` 稳定且对正文 / 标签 / 图片 / 批注 / 原声 / 模式变化敏感；传入 `previousManifest` 全部未变化只写清单（`writtenNoteCount=0 / skippedNoteCount=4`）、改一篇只写该篇 `.md` + 清单且未变化条目保留原指纹；含附件全跳过仅清单且 `assetCount=10`、改一篇只写该篇 md + 批注图 + 原图 + 原声 + 侧车 + 清单（`writtenAssetCount=3`）；`force: true` 4 篇全写；旧版无 `notes` 清单自动全量；`buildObsidianPlanAsync` 同步一致（含增量）；ZIP 同步 / 异步字节一致。
+- O2 桌面直写（OPFS 模拟 FSA）：`#modal-obsidian` 默认复选框未勾选（含 `#obs-force-full` 全量重导开关）；首次一键导入只写 3 篇 `.md` + 清单；`#obs-progress` 进度日志含中间百分比并停在 100%；再次导入全部跳过（`writtenNoteCount=0 / skippedNoteCount=3 / files=1`，结果「没有需要更新的笔记」，Markdown 原样）；勾选附件后因模式变化写入全部文件（WAV 原字节）到同级独立资产文件夹；点清理确认后删除 3 个独立资产文件夹（旧版目录跳过）、刷新轻量笔记、自动取消勾选，状态 `assetFolders=3 / legacyAssetDirs=3 / targetCount=6`；清理后再次导入全部跳过；内存新增 1 篇笔记再导入 → 只写新增 `.md` + 清单（`writtenNoteCount=1 / skippedNoteCount=3 / files=2`，结果含「已导入 1 篇笔记」「跳过 3 篇未变化」，旧 md 不变，清单出现新条目）；勾选 `#obs-force-full` 全量重导 → 4 篇 `.md` + 清单（`files=5 / skipped=0`），成功后开关自动取消且 `status.forceFull=false`；不再弹选择器。
+- O3 桌面 ZIP：仍完整导出——默认仅笔记 ZIP（无资产文件夹、结果「仅笔记」、进度含中间值）；勾选附件后 ZIP 含独立资产文件夹内批注图 / 原图 / WAV 原字节 / `<标题> - 结构化数据.json`；Esc 关闭。
+- O4 Android 假原生桥：笔记模式入口打开；默认仅笔记导入只写 `.md` + 清单（进度含中间值）；再次导入经假桥 `readObsidianFile` 读清单后全部跳过（`written=0 / skipped=3`，文件集合不变，结果「没有需要更新的笔记」）；勾选附件后写入 `<归类>影视资产.assets/`（含 WAV 原字节）；清理调用 6 次 `deleteObsidianPath(path, true)`（3 个独立资产文件夹 + 3 个旧版目录，旧版返回 `not-found` 跳过）实际删除 3 个资产文件夹并刷新轻量笔记、自动回仅笔记；仅笔记 ZIP 写入已选文件夹（`application/zip` / PK 头 / 解包无资产）；返回键只关模态框并留在笔记模式。
+- O5 运行期无脚本错误。截图 `v244-obsidian-modal.png`、`v244-obsidian-imported.png`、`v244-obsidian-cleaned.png`、`v244-obsidian-native-notes-mode.png`。
 
 ### 10. `tests/auto-classify.mjs`（5 步）
 
